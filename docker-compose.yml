@@ -3,6 +3,21 @@
 # (https://github.com/Flagsmith/flagsmith/blob/main/docker-compose.yml).
 # Bring the platform up with:  docker compose up -d
 # Then seed it with:            python seed/seed.py
+
+# Anchors must be declared before they are used (YAML rule).
+x-flagsmith-env: &flagsmith-env
+  DATABASE_URL: postgresql://postgres:password@postgres:5432/flagsmith
+  USE_POSTGRES_FOR_ANALYTICS: "true"
+  ENVIRONMENT: development
+  DJANGO_ALLOWED_HOSTS: "*"
+  FLAGSMITH_DOMAIN: localhost:8000
+  DJANGO_SECRET_KEY: sweep-local-dev-secret-key
+  WAREHOUSE_CREDENTIALS_SECRET: sweep-local-dev-warehouse-secret
+  TASK_RUN_METHOD: TASK_PROCESSOR
+  PROMETHEUS_ENABLED: "false"
+  EXPERIMENTATION_ENABLED: "true"
+  PREVENT_SIGNUP: "false"
+
 services:
   postgres:
     image: postgres:15.5-alpine
@@ -52,19 +67,6 @@ services:
       migrate-db:
         condition: service_completed_successfully
     command: ["run-task-processor"]
-
-x-flagsmith-env: &flagsmith-env
-  DATABASE_URL: postgresql://postgres:password@postgres:5432/flagsmith
-  USE_POSTGRES_FOR_ANALYTICS: "true"
-  ENVIRONMENT: development
-  DJANGO_ALLOWED_HOSTS: "*"
-  FLAGSMITH_DOMAIN: localhost:8000
-  DJANGO_SECRET_KEY: sweep-local-dev-secret-key
-  WAREHOUSE_CREDENTIALS_SECRET: sweep-local-dev-warehouse-secret
-  TASK_RUN_METHOD: TASK_PROCESSOR
-  PROMETHEUS_ENABLED: "false"
-  EXPERIMENTATION_ENABLED: "true"
-  PREVENT_SIGNUP: "false"
 
 volumes:
   pgdata:

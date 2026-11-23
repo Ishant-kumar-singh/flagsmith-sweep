@@ -65,6 +65,14 @@ def _text(node: Node | None) -> str:
     return node.text.decode("utf8", "replace") if node is not None else ""
 
 
+def apply_edits(source: str, edits: list[Edit]) -> str:
+    """Apply edits back-to-front so byte offsets stay valid."""
+    out = source
+    for e in sorted(edits, key=lambda x: -x.start):
+        out = e.apply(out)
+    return out
+
+
 def _is_simple_statement(node: Node | None) -> bool:
     if node is None:
         return False
@@ -133,9 +141,18 @@ class SweepRewriter:
         return None
 
     # ---- rewrite ---------------------------------------------------------
-    def rewrite_condition_branch(
-        self, source: str, flag_name: str, verdict: Verdict
-    ) -> RewriteResult:
+    MAX_DEPTH = 5
+
+    def _resolve_branch(self, text: str, flag_name: str, verdict: Verdict, depth: int) -> str:
+        """Rewrite nested usages inside a kept branch text."""
+        if depth >= self.MAX_DEPTH:
+            return text
+        inner = self._rewrite(text, flag_name, verdict, depth + 1)
+        if inner.edits:
+            return apply_edits(text, inner.edits)
+        return text
+
+    def _rewrite(self, source: str, flag_name: str, verdict: Verdict, depth: int = 0) -> RewriteResult:
         tree = self.parser.parse(bytes(source, "utf8"))
         edits: list[Edit] = []
         needs_human: list[str] = []
@@ -145,15 +162,18 @@ class SweepRewriter:
         def visit(node: Node) -> None:
             nonlocal transformed
             if node.type == "if_statement" and id(node) not in seen:
-                self._handle_if(node, source, flag_name, verdict, edits, needs_human, seen, lambda: transformed)
+                self._handle_if(node, source, flag_name, verdict, edits, needs_human, seen, lambda: transformed, depth)
             elif node.type in ("conditional_expression", "ternary_expression") and id(node) not in seen:
-                self._handle_ternary(node, source, flag_name, verdict, edits, needs_human, seen)
+                self._handle_ternary(node, source, flag_name, verdict, edits, needs_human, seen, depth)
             for child in node.children:
                 visit(child)
 
         visit(tree.root_node)
         edits.sort(key=lambda e: e.start)
         return RewriteResult(source=source, edits=edits, needs_human=needs_human, transformed_count=transformed)
+
+    def rewrite_condition_branch(self, source: str, flag_name: str, verdict: Verdict) -> RewriteResult:
+        return self._rewrite(source, flag_name, verdict, 0)
 
     @staticmethod
     def _branch_body(node: Node | None) -> Node | None:
@@ -167,7 +187,7 @@ class SweepRewriter:
 
     def _handle_if(
         self, node: Node, source: str, flag_name: str, verdict: Verdict,
-        edits: list[Edit], needs_human: list[str], seen: set[int], bump,
+        edits: list[Edit], needs_human: list[str], seen: set[int], bump, depth: int,
     ) -> None:
         cond = node.child_by_field_name("condition")
         if cond is None:
@@ -194,7 +214,8 @@ class SweepRewriter:
             elif verdict is Verdict.OFF_EVERYWHERE and negated:
                 keep = consequence
             if keep is not None:
-                edits.append(Edit(node.start_byte, node.end_byte, _text(keep)))
+                repl = self._resolve_branch(_text(keep), flag_name, verdict, depth)
+                edits.append(Edit(node.start_byte, node.end_byte, repl))
                 seen.add(id(node)); bump()
             return
 
@@ -208,13 +229,14 @@ class SweepRewriter:
         else:
             keep = alt_body if not negated else consequence
         if keep is not None:
-            edits.append(Edit(node.start_byte, node.end_byte, _text(keep)))
+            repl = self._resolve_branch(_text(keep), flag_name, verdict, depth)
+            edits.append(Edit(node.start_byte, node.end_byte, repl))
             seen.add(id(node))
             bump()
 
     def _handle_ternary(
         self, node: Node, source: str, flag_name: str, verdict: Verdict,
-        edits: list[Edit], needs_human: list[str], seen: set[int],
+        edits: list[Edit], needs_human: list[str], seen: set[int], depth: int,
     ) -> None:
         cond = node.child_by_field_name("condition")
         info = self.condition_info(cond, flag_name)
@@ -228,7 +250,8 @@ class SweepRewriter:
         pick = consequence if negated else alternative
         if verdict is Verdict.ON_EVERYWHERE:
             pick = alternative if negated else consequence
-        edits.append(Edit(node.start_byte, node.end_byte, _text(pick)))
+        repl = self._resolve_branch(_text(pick), flag_name, verdict, depth)
+        edits.append(Edit(node.start_byte, node.end_byte, repl))
         seen.add(id(node))
 
     def _is_early_return(self, node: Node | None) -> bool:

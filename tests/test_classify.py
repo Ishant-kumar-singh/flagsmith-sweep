@@ -111,6 +111,12 @@ class FakeClient:
     def list_experiments(self, key):
         return []
 
+    def list_segments(self, pid):
+        return []
+
+    def list_tags(self, pid):
+        return []
+
 
 def test_load_flags_parses_document():
     flags = load_flags(FakeClient(), 1, ScanConfig(project_id=1))

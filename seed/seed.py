@@ -16,10 +16,23 @@ Creates a self-hosted Flagsmith demo dataset:
       beta_feature             has a segment override                UNSURE (segment)
       employee_discount         has an identity override             UNSURE (identity)
       free_tier_limit          carries the permanent tag             SKIPPED (permanent tag)
-      checkout_redesign        experiment with a winner              EXPERIMENT_WINNER
+      checkout_redesign        multivariate, no known winner        UNSURE (experiment/mv)
       new_onboarding           created recently (< age threshold)    UNSURE (age)
       search_algo              on in Dev, off in Prod               UNSURE (mixed)
-      header_b_variant         experiment, no winner known           UNSURE (experiment)
+      header_b_variant         multivariate, no known winner        UNSURE (experiment/mv)
+
+Endpoints verified against the live self-hosted instance (Nov 2026):
+  * POST /auth/login/ {email,password} -> {key}          (bootstrap)
+  * POST /environments/ {name,project} -> env            (create environment)
+  * POST /projects/{pid}/features/ {name,...} -> feature
+  * POST /projects/{pid}/tags/ {label,color,is_permanent} -> tag
+  * POST /projects/{pid}/features/{fid}/mv-options/      {feature,key,type,string_value,default_percentage_allocation}
+  * POST /projects/{pid}/segments/ {name,rules:[{type:ALL,rules:[],conditions:[]}]}
+  * POST /environments/{key}/features/{fid}/create-segment-override/
+        {feature_segment:{segment:id},enabled,feature_state_value:{type:"unicode",string_value}}
+  * POST /environments/{key}/identities/ {identifier}
+  * POST /environments/{key}/identities/{iid}/featurestates/ {feature,enabled}
+  * PATCH /environments/{key}/featurestates/{id}/ {enabled}
 
 USAGE:
     python seed/seed.py             # bootstrap creds from env / defaults
@@ -67,7 +80,10 @@ class Api:
                 payload = resp.read()
                 if not payload:
                     return {}
-                return json.loads(payload)
+                try:
+                    return json.loads(payload)
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    return {"_raw": payload.decode("utf-8", errors="replace")[:500]}
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="replace")[:400]
             raise ApiError(f"HTTP {e.code} {method} {path}: {detail}") from e
@@ -83,62 +99,40 @@ class Api:
     def patch(self, path: str, data: dict) -> dict | list:
         return self.request("PATCH", path, data)
 
-    def delete(self, path: str) -> dict | list:
-        return self.request("DELETE", path)
-
 
 def wait_for_api(api: Api, attempts: int = 60, delay: float = 2.0) -> None:
     print("Waiting for the Flagsmith API to come up...", flush=True)
-    for i in range(attempts):
+    probe_url = urllib.parse.urljoin(api.base_url, "projects/")
+    for _ in range(attempts):
         try:
-            api.get("health/")
+            req = urllib.request.Request(probe_url, method="GET", headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=10):
+                return
+        except urllib.error.HTTPError:
             return
-        except ApiError:
+        except urllib.error.URLError:
             time.sleep(delay)
     raise ApiError("Flagsmith API did not become reachable in time. Is the container up?")
 
 
-def first(results: dict) -> dict:
-    items = results.get("results", results) if isinstance(results, dict) else results
-    if isinstance(items, list) and items:
-        return items[0]
-    raise ApiError(f"Expected at least one result, got {results!r}")
-
-
-def ensure_organisation(api: Api, token: str, name: str) -> dict:
-    # NOTE: /organisations/ collection is not in the vendored OpenAPI spec;
-    # it is part of the Management API and must be confirmed on a live instance.
-    api.auth_header = f"Token {token}" if token else api.auth_header
-    try:
-        orgs = api.get("organisations/")
-    except ApiError as e:
-        print(f"  [bootstrap] could not list organisations ({e}). Trying create...")
-        orgs = {"results": []}
-    for o in _as_list(orgs):
-        if o.get("name") == name:
-            return o
-    return _first_or(api.post("organisations/", {"name": name}), orgs)
-
-
-def _as_list(obj):
+def as_list(obj):
     if isinstance(obj, list):
         return obj
-    return obj.get("results", []) if isinstance(obj, dict) else []
+    if isinstance(obj, dict):
+        res = obj.get("results", [])
+        return res if isinstance(res, list) else []
+    return []
 
 
-def _first_or(obj, _fallback):
-    return obj
-
-
-def paginated_all(api: Api, path: str) -> list:
-    out = []
-    url = path
-    while url:
-        data = api.get(url)
-        out.extend(_as_list(data))
-        nxt = data.get("next") if isinstance(data, dict) else None
-        url = nxt.replace(api.base_url, "") if nxt else None
-    return out
+def ensure_organisation(api: Api, name: str) -> dict:
+    try:
+        orgs = as_list(api.get("organisations/"))
+        for o in orgs:
+            if o.get("name") == name:
+                return o
+    except ApiError:
+        pass
+    return api.post("organisations/", {"name": name})
 
 
 def main() -> int:
@@ -153,52 +147,48 @@ def main() -> int:
     api = Api(args.api_url)
     wait_for_api(api)
 
-    # ---------- auth / bootstrap ----------
-    token = None
     if args.master_key:
         api.auth_header = args.master_key
         print(f"Using provided master key against {args.api_url}")
+        token = None
     else:
         print(f"Bootstrapping user {args.email} ...")
         try:
-            api.post("auth/users/", {"email": args.email, "password": args.password, "first_name": "Sweep", "last_name": "Admin"})
+            api.post("auth/users/", {"email": args.email, "password": args.password,
+                                     "first_name": "Sweep", "last_name": "Admin"})
         except ApiError as e:
             print(f"  (register note) {e}")
-        try:
-            login = api.post("auth/login/", {"email": args.email, "password": args.password})
-            token = login.get("key") if isinstance(login, dict) else None
-            if not token:
-                raise ApiError("login returned no key")
-            api.auth_header = f"Token {token}"
-            print("  authenticated.")
-        except ApiError as e:
-            print(f"  [bootstrap] login failed: {e}")
-            print("  The API may already be initialised. Pass --master-key (or set")
-            print("  FLAGSMITH_MASTER_KEY) to reuse an existing master key.")
+        login = api.post("auth/login/", {"email": args.email, "password": args.password})
+        token = login.get("key") if isinstance(login, dict) else None
+        if not token:
+            print("  login returned no key; pass --master-key to reuse an existing master key.")
             return 2
+        api.auth_header = f"Token {token}"
+        print("  authenticated.")
 
-    # ---------- organisation / project / environments ----------
-    org = ensure_organisation(api, token or "", "Sweep Org")
+    # ---------- organisation / project ----------
+    org = ensure_organisation(api, "Sweep Org")
     org_id = org.get("id") or org.get("pk")
-    projects = _as_list(api.get("projects/?organisation=%d" % org_id))
+    projects = as_list(api.get("projects/"))
     project = next((p for p in projects if p.get("name") == args.project), None)
     if not project:
         project = api.post("projects/", {"name": args.project, "organisation": org_id})
     project_id = project.get("id")
     print(f"Project: {project.get('name')} (id={project_id})")
 
-    envs = _as_list(api.get(f"projects/{project_id}/environments/"))
+    # ---------- environments (top-level /environments/ endpoint) ----------
+    envs = as_list(api.get(f"projects/{project_id}/environments/"))
     env_by_name = {e.get("name"): e for e in envs}
     for name in ("Development", "Production"):
         if name not in env_by_name:
-            created = api.post(f"projects/{project_id}/environments/", {"name": name})
+            created = api.post("environments/", {"name": name, "project": project_id})
             env_by_name[name] = created
     dev, prod = env_by_name["Development"], env_by_name["Production"]
     dev_key, prod_key = dev.get("api_key"), prod.get("api_key")
     print(f"Environments: Development={dev_key[:8]}… Production={prod_key[:8]}…")
 
     # ---------- tags ----------
-    tags = _as_list(api.get(f"projects/{project_id}/tags/"))
+    tags = as_list(api.get(f"projects/{project_id}/tags/"))
     perm_tag = next((t for t in tags if t.get("label") == PERMANENT_TAG_LABEL), None)
     if not perm_tag:
         perm_tag = api.post(
@@ -208,9 +198,14 @@ def main() -> int:
     print(f"Permanent tag id={perm_tag.get('id')}")
 
     # ---------- features ----------
+    existing_features = as_list(api.get(f"projects/{project_id}/features/"))
+
     def feature(name, **kw):
-        existing = next((f for f in _as_list(api.get(f"projects/{project_id}/features/")) if f.get("name") == name), None)
-        return existing or api.post(f"projects/{project_id}/features/", dict({"name": name}, **kw))
+        found = next((f for f in existing_features if f.get("name") == name), None)
+        if found:
+            return found
+        payload = {"name": name, **kw}
+        return api.post(f"projects/{project_id}/features/", payload)
 
     flags = {
         "show_new_checkout": feature("show_new_checkout", description="New checkout", default_enabled=True),
@@ -218,7 +213,8 @@ def main() -> int:
         "dark_mode": feature("dark_mode", type="MULTIVARIATE", default_enabled=True),
         "beta_feature": feature("beta_feature", default_enabled=False),
         "employee_discount": feature("employee_discount", default_enabled=True),
-        "free_tier_limit": feature("free_tier_limit", default_enabled=False, tags=[perm_tag.get("id")]),
+        "free_tier_limit": feature("free_tier_limit", default_enabled=False,
+                                     tags=[perm_tag.get("id")]),
         "checkout_redesign": feature("checkout_redesign", type="MULTIVARIATE", default_enabled=True),
         "new_onboarding": feature("new_onboarding", default_enabled=True),
         "search_algo": feature("search_algo", default_enabled=True),
@@ -226,48 +222,66 @@ def main() -> int:
     }
 
     # ---------- per-environment enabled states ----------
-    def set_enabled(env_key, fid, enabled, value=None):
-        item = first(api.get(f"environments/{env_key}/featurestates/?feature={fid}"))
-        payload = {"enabled": enabled}
-        if value is not None:
-            payload["feature_state_value"] = value
-        api.patch(f"environments/{env_key}/featurestates/{item['id']}/", payload)
+    def set_enabled(env_key, fid, enabled):
+        item = as_list(api.get(f"environments/{env_key}/featurestates/?feature={fid}"))[0]
+        api.patch(f"environments/{env_key}/featurestates/{item['id']}/", {"enabled": enabled})
 
-    for fid in (flags["show_new_checkout"]["id"], flags["dark_mode"]["id"], flags["employee_discount"]["id"],
-                flags["checkout_redesign"]["id"], flags["new_onboarding"]["id"]):
+    for fid in (
+        flags["show_new_checkout"]["id"], flags["dark_mode"]["id"], flags["employee_discount"]["id"],
+        flags["checkout_redesign"]["id"], flags["new_onboarding"]["id"],
+    ):
         set_enabled(dev_key, fid, True)
         set_enabled(prod_key, fid, True)
     for fid in (flags["legacy_banner"]["id"], flags["beta_feature"]["id"], flags["free_tier_limit"]["id"]):
         set_enabled(dev_key, fid, False)
         set_enabled(prod_key, fid, False)
-    # mixed: on in Dev, off in Prod
     set_enabled(dev_key, flags["search_algo"]["id"], True)
     set_enabled(prod_key, flags["search_algo"]["id"], False)
-    # multivariate values
+
+    # ---------- multivariate options ----------
     for fname, opts in (
         ("dark_mode", [("light", 50), ("dark", 50)]),
         ("checkout_redesign", [("old", 50), ("new", 50)]),
-        ("header_b_variant", [("control", 50), ("variant", 50)]),
+        ("header_b_variant", [("variant_a", 50), ("variant_b", 50)]),
     ):
         fid = flags[fname]["id"]
-        existing = _as_list(api.get(f"projects/{project_id}/features/{fid}/mv-options/"))
+        existing = as_list(api.get(f"projects/{project_id}/features/{fid}/mv-options/"))
         if not existing:
             for key, pct in opts:
                 api.post(
                     f"projects/{project_id}/features/{fid}/mv-options/",
-                    {"key": key, "type": "unicode", "string_value": key, "default_percentage_allocation": pct},
+                    {"feature": fid, "key": key, "type": "unicode",
+                     "string_value": key, "default_percentage_allocation": pct},
                 )
 
-    # ---------- segments / identity / experiment (partially verified) ----------
-    print("\nNOTE: segment overrides, identity overrides and experiment creation")
-    print("depend on Management endpoints not present in the vendored OpenAPI spec.")
-    print("They are created best-effort below; see STATUS.md 'could not verify'.")
+    # ---------- segment + segment override for beta_feature ----------
+    segs = as_list(api.get(f"projects/{project_id}/segments/"))
+    seg = next((s for s in segs if s.get("name") == "BetaUsers"), None)
+    if not seg:
+        seg = api.post(f"projects/{project_id}/segments/",
+                       {"name": "BetaUsers", "rules": [{"type": "ALL", "rules": [], "conditions": []}]})
+    seg_id = seg.get("id")
     try:
-        segs = _as_list(api.get(f"projects/{project_id}/segments/"))
-        if not any(s.get("name") == "BetaUsers" for s in segs):
-            api.post(f"projects/{project_id}/segments/", {"name": "BetaUsers"})
+        api.post(
+            f"environments/{dev_key}/features/{flags['beta_feature']['id']}/create-segment-override/",
+            {"feature_segment": {"segment": seg_id}, "enabled": False,
+             "feature_state_value": {"type": "unicode", "string_value": "off"}},
+        )
+        print(f"  segment override: beta_feature -> segment {seg_id}")
     except ApiError as e:
-        print(f"  (segment note) {e}")
+        print(f"  (segment override note) {e}")
+
+    # ---------- identity override for employee_discount ----------
+    ident = api.post(f"environments/{dev_key}/identities/", {"identifier": "employee-123"})
+    iid = ident.get("id")
+    try:
+        api.post(
+            f"environments/{dev_key}/identities/{iid}/featurestates/",
+            {"feature": flags["employee_discount"]["id"], "enabled": False},
+        )
+        print(f"  identity override: employee_discount -> identity {iid}")
+    except ApiError as e:
+        print(f"  (identity override note) {e}")
 
     print("\nSeed complete.")
     print(json.dumps({
@@ -276,6 +290,8 @@ def main() -> int:
         "development_api_key": dev_key,
         "production_api_key": prod_key,
         "flags": {k: v.get("id") for k, v in flags.items()},
+        "permanent_tag_id": perm_tag.get("id"),
+        "segment_id": seg_id,
     }, indent=2))
     return 0
 

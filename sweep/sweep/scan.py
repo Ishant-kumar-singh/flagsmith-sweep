@@ -42,6 +42,18 @@ def load_flags(client: FlagsmithClient, project_id: int, cfg: ScanConfig) -> lis
     flags_by_id: dict[int, Flag] = {}
     envs = client.list_environments(project_id)
 
+    # segment-overridden feature ids (verified via /segments/{id}/associated-features/)
+    segment_override_features: set[int] = set()
+    for seg in client.list_segments(project_id):
+        try:
+            assoc = client.get(f"projects/{project_id}/segments/{seg['id']}/associated-features/")
+            for item in client._results(assoc):
+                fid = item.get("feature")
+                if fid is not None:
+                    segment_override_features.add(fid)
+        except FlagsmithAPIError:
+            pass
+
     # per-environment states (feature_states from the environment document)
     for env in envs:
         env_key = env.get("api_key") or env.get("key")
@@ -73,8 +85,20 @@ def load_flags(client: FlagsmithClient, project_id: int, cfg: ScanConfig) -> lis
                     experiment=state.get("experiment"),
                 )
             )
+        # identity overrides (verified via the environment document)
+        for ident in doc.get("identity_overrides") or []:
+            for feat_state in ident.get("identity_features") or []:
+                fid = (feat_state.get("feature") or {}).get("id")
+                if fid is not None:
+                    flag = flags_by_id.setdefault(fid, Flag(id=fid, name=""))
+                    flag.num_identity_overrides += 1
 
     # enrich each flag from its detail record (ListFeature)
+    tags_by_id = {}
+    for t in client.list_tags(project_id):
+        tags_by_id[t.get("id")] = Tag(
+            id=t.get("id"), label=t.get("label", ""), is_permanent=_as_bool(t.get("is_permanent"))
+        )
     for fid, flag in flags_by_id.items():
         try:
             d = client.get_feature(project_id, fid)
@@ -83,9 +107,13 @@ def load_flags(client: FlagsmithClient, project_id: int, cfg: ScanConfig) -> lis
         flag.name = d.get("name", flag.name)
         flag.type = d.get("type", flag.type)
         flag.created_date = d.get("created_date") or d.get("created_at")
-        flag.tags = [Tag(id=t.get("id"), label=t.get("label", ""), is_permanent=_as_bool(t.get("is_permanent"))) for t in (d.get("tags") or [])]
-        flag.num_segment_overrides = int(d.get("num_segment_overrides") or 0)
-        flag.num_identity_overrides = int(d.get("num_identity_overrides") or 0)
+        flag.tags = [tags_by_id[t] for t in (d.get("tags") or []) if t in tags_by_id]
+        if flag.num_identity_overrides == 0:
+            flag.num_identity_overrides = int(d.get("num_identity_overrides") or 0)
+        if fid in segment_override_features:
+            flag.num_segment_overrides = max(flag.num_segment_overrides, 1)
+        if flag.num_segment_overrides == 0:
+            flag.num_segment_overrides = int(d.get("num_segment_overrides") or 0)
         # experiments referencing this feature
         flag.experiments = list(d.get("experiments") or [])
 
