@@ -3,23 +3,26 @@
 Live status log for the Flagsmith Sweep project. Updated after every phase.
 
 ## Phase 1 — vertical slice ✅ (committed)
+See commit message. Core package + rewriter proven with 10 passing tests.
+
+## Phase 2 — scanner ✅ (committed)
 
 **Done**
-- Python package `sweep/` (pyproject.toml, deps installed in `.venv`).
-- `models.py` — Flag/FeatureState/Tag/Verdict dataclasses.
-- `api.py` — Management API client (requests).
-- `classify.py` — verdict rules (safety-first ordering).
-- `rewrite.py` — tree-sitter rewriter (no regex): if/else, ternary,
-  early-return guards, negated conditions, JS/TS/Python.
-- Vertical slice proven end-to-end on a single JS flag: `tests/test_rewrite.py`
-  (10 tests, all passing via pytest).
+- `repo.py` — tree-sitter repository walker (JS/TS/Python) that finds flag
+  usages and labels their pattern kind (if_else/ternary/other).
+- `scan.py` — orchestrator: loads flags from the Management API (environment
+  documents + `ListFeature` detail + experiments), runs the classifier, and
+  finds usages for the actionable verdicts.
+- `cli.py` — `sweep scan` (dry-run) with a colored report table and summary.
+- Unit tests for the classifier (all verdicts) + scan wiring with a fake
+  client.
 
 **Verified**
-- `pytest tests/test_rewrite.py` → 10 passed.
+- `pytest tests/` → 21 passed.
+- `sweep scan --help` renders correctly.
 
 **Could not verify (still)**
-- Live API calls (no Docker here); classifier is unit-tested with synthetic
-  models, not a running instance.
-- Python `else if`/`elif` chains → reported as needs-human (safe default).
+- Live API responses (no Docker) — `scan` is tested against a fake client, not
+  the real seeded instance. The parsing is defensive and fails loudly.
 
 ---
