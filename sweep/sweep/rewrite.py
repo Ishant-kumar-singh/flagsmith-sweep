@@ -140,6 +140,14 @@ class SweepRewriter:
                 return True, child
         return None
 
+    def _contains_flag_call(self, node: Node, flag_name: str) -> bool:
+        if self.is_flag_call(node, flag_name):
+            return True
+        for child in node.named_children:
+            if self._contains_flag_call(child, flag_name):
+                return True
+        return False
+
     # ---- rewrite ---------------------------------------------------------
     MAX_DEPTH = 5
 
@@ -161,10 +169,15 @@ class SweepRewriter:
 
         def visit(node: Node) -> None:
             nonlocal transformed
+
+            def bump() -> None:
+                nonlocal transformed
+                transformed += 1
+
             if node.type == "if_statement" and id(node) not in seen:
-                self._handle_if(node, source, flag_name, verdict, edits, needs_human, seen, lambda: transformed, depth)
+                self._handle_if(node, source, flag_name, verdict, edits, needs_human, seen, bump, depth)
             elif node.type in ("conditional_expression", "ternary_expression") and id(node) not in seen:
-                self._handle_ternary(node, source, flag_name, verdict, edits, needs_human, seen, depth)
+                self._handle_ternary(node, source, flag_name, verdict, edits, needs_human, seen, bump, depth)
             for child in node.children:
                 visit(child)
 
@@ -185,6 +198,20 @@ class SweepRewriter:
             return kids[0] if kids else None
         return node
 
+    def _final_replacement(self, branch_node: Node | None, resolved: str, indent_col: int) -> str:
+        """If the kept branch is a single-statement block, strip the braces and
+        drop the block's extra indentation so the statement inherits the
+        surrounding line's indentation."""
+        if branch_node is not None and branch_node.type in ("statement_block", "block"):
+            kids = branch_node.named_children
+            if len(kids) == 1 and kids[0].type not in ("statement_block", "block"):
+                t = resolved.strip()
+                if t.startswith("{") and t.endswith("}"):
+                    inner = t[1:-1].strip()
+                    lines = [ln.strip() for ln in inner.splitlines() if ln.strip()]
+                    return "\n".join(lines)
+        return resolved
+
     def _handle_if(
         self, node: Node, source: str, flag_name: str, verdict: Verdict,
         edits: list[Edit], needs_human: list[str], seen: set[int], bump, depth: int,
@@ -194,14 +221,16 @@ class SweepRewriter:
             return
         info = self.condition_info(cond, flag_name)
         if info is None:
+            if self._contains_flag_call(cond, flag_name):
+                needs_human.append(f"line {node.start_point.row+1}: unsupported condition pattern")
             return
         negated, _call = info
         consequence = self._branch_body(node.child_by_field_name("consequence"))
         alternative = node.child_by_field_name("alternative")
         alt_body = self._branch_body(alternative)
 
-        # early-return guard: consequence is just a return
-        if self._is_early_return(consequence):
+        # early-return guard (only when there is no else clause)
+        if alternative is None and self._is_early_return(consequence):
             self._handle_early_return(node, source, verdict, negated, edits, needs_human, seen, bump)
             return
 
@@ -215,7 +244,7 @@ class SweepRewriter:
                 keep = consequence
             if keep is not None:
                 repl = self._resolve_branch(_text(keep), flag_name, verdict, depth)
-                edits.append(Edit(node.start_byte, node.end_byte, repl))
+                edits.append(Edit(node.start_byte, node.end_byte, self._final_replacement(keep, repl, node.start_point.column)))
                 seen.add(id(node)); bump()
             return
 
@@ -230,17 +259,19 @@ class SweepRewriter:
             keep = alt_body if not negated else consequence
         if keep is not None:
             repl = self._resolve_branch(_text(keep), flag_name, verdict, depth)
-            edits.append(Edit(node.start_byte, node.end_byte, repl))
+            edits.append(Edit(node.start_byte, node.end_byte, self._final_replacement(keep, repl, node.start_point.column)))
             seen.add(id(node))
             bump()
 
     def _handle_ternary(
         self, node: Node, source: str, flag_name: str, verdict: Verdict,
-        edits: list[Edit], needs_human: list[str], seen: set[int], depth: int,
+        edits: list[Edit], needs_human: list[str], seen: set[int], bump, depth: int,
     ) -> None:
         cond = node.child_by_field_name("condition")
         info = self.condition_info(cond, flag_name)
         if info is None:
+            if self._contains_flag_call(cond, flag_name):
+                needs_human.append(f"line {node.start_point.row+1}: unsupported ternary condition")
             return
         negated, _ = info
         consequence = node.child_by_field_name("consequence")
@@ -253,6 +284,7 @@ class SweepRewriter:
         repl = self._resolve_branch(_text(pick), flag_name, verdict, depth)
         edits.append(Edit(node.start_byte, node.end_byte, repl))
         seen.add(id(node))
+        bump()
 
     def _is_early_return(self, node: Node | None) -> bool:
         if node is None:
