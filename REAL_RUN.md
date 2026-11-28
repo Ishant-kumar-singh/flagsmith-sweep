@@ -1,6 +1,6 @@
 # Real GitHub test runbook
 
-Follow this runbook manually in Windows PowerShell, starting from the root of a clean Sweep checkout. The agent has created only the local sibling demo repository; it has not created a GitHub repository, handled a token, or pushed to a remote. Use a new disposable **private** GitHub repository and delete it afterward if you no longer need it.
+Follow this runbook manually in Windows PowerShell, starting from the root of a clean Sweep checkout. The public repositories already exist: [flagsmith-sweep](https://github.com/Ishant-kumar-singh/flagsmith-sweep) and [sweep-demo-app](https://github.com/Ishant-kumar-singh/sweep-demo-app). This test targets only the demo app repository.
 
 Prepare the CLI environment once in that PowerShell session:
 
@@ -10,26 +10,21 @@ Prepare the CLI environment once in that PowerShell session:
 
 **Expected:** pip reports the editable package and its dependencies installed; the prompt shows the virtual environment is active.
 
-## 1. Add a remote to the prepared demo app and push its initial commit
+## 1. Verify the demo remote and push its initial commit
 
-Create a private, empty GitHub repository named **sweep-demo-app** yourself.
-Do not initialize it with a README, .gitignore, or license; the standalone demo
-folder already has those files and its initial local commit. Replace the owner
-placeholder below with your GitHub login before running the commands.
+The public **sweep-demo-app** repository already contains the standalone sample app and its initial commit. Set the real owner and verify its remote before pushing the current `main` branch.
 
     $SweepRoot = "D:\GitHub\Hackathon"
     $DemoRepoPath = "D:\GitHub\sweep-demo-app"
-    $Owner = "<your-username>"
+    $Owner = "Ishant-kumar-singh"
     $RepoName = "sweep-demo-app"
     $BaseBranch = "main"
     Set-Location $DemoRepoPath
-    git remote add origin "https://github.com/$Owner/$RepoName.git"
+    git remote get-url origin
     git push -u origin $BaseBranch
     git status --short --branch
 
-**Expected:** the remote receives the existing initial commit on main and status
-shows `## main` with no changed files. The `origin` URL supplies owner/repository
-to `sweep fix`; `--base $BaseBranch` configures the PR base branch.
+**Expected:** `git remote get-url origin` prints `https://github.com/Ishant-kumar-singh/sweep-demo-app.git`; push reports `main` is up to date (or updates it if needed), and status shows `## main` with no changed files. The `origin` URL supplies owner/repository to `sweep fix`; `--base $BaseBranch` configures the PR base branch.
 
 ## 2. Create a one-day token limited to this repository
 
@@ -70,7 +65,7 @@ In the PowerShell window with $env:GITHUB_TOKEN set, run from the Sweep checkout
     . .\.venv\Scripts\Activate.ps1
     sweep fix --repo $DemoRepoPath --project-id $ProjectId --api-url "http://localhost:8000/api/v1/" --token $FlagsmithToken --base $BaseBranch --min-age-days 0 --apply --branch "flagsmith-sweep/manual-smoke"
 
-**Expected:** output includes Planned 4 rewrite(s) in 1 file(s), a Needs human review item for the unsupported compound condition, and a Pull request URL under `https://github.com/<your-username>/sweep-demo-app/pull/<number>`. The PR body should list verdicts and evidence, checkout.js under Files changed, and the needs-human note. Copy the printed URL:
+**Expected:** output includes Planned 4 rewrite(s) in 1 file(s), a Needs human review item for the unsupported compound condition, and a Pull request URL under `https://github.com/Ishant-kumar-singh/sweep-demo-app/pull/<number>`. The PR body should list verdicts and evidence, checkout.js under Files changed, and the needs-human note. Copy the printed URL:
 
     $PrUrl = "https://github.com/$Owner/$RepoName/pull/PR_NUMBER"
 
@@ -121,9 +116,9 @@ In GitHub, open **Settings → Developer settings → Personal access tokens →
 
 ## Manual steps still required
 
-- Create the private disposable repository and one-day fine-grained token; push the sample app; run sweep fix --apply; review and merge the PR; run the three confirmed retire commands; verify in a UI connected to this API (or use the API check); revoke the token.
+- Create a one-day fine-grained token; run `sweep fix --apply` against the public demo app; review and merge the PR; run the three confirmed retire commands; verify in a UI connected to this API (or use the API check); revoke the token.
 - This local Compose setup has no dashboard UI. Do not treat http://localhost:8000 as a dashboard; it is the Management API endpoint.
-- Do not push the Sweep project itself or use a non-disposable repository for the real test.
+- Keep the real `sweep fix --apply` target set to `D:\GitHub\sweep-demo-app`; do not target the Sweep repository.
 
 ## Clean Linux Action example — blocked pending a policy change
 

@@ -27,7 +27,7 @@ from sweep.fix import build_fix_plan
 BASE = os.environ.get("FLAGSMITH_API_URL", "http://localhost:8000/api/v1/")
 EMAIL = os.environ.get("FLAGSMITH_BOOTSTRAP_EMAIL", "admin@example.com")
 PASSWORD = os.environ.get("FLAGSMITH_BOOTSTRAP_PASSWORD", "supersecret123")
-DEMO_OWNER = os.environ.get("SWEEP_DEMO_OWNER", "demo-owner")
+DEMO_OWNER = os.environ.get("SWEEP_DEMO_OWNER", "Ishant-kumar-singh")
 DEMO_REPO = os.environ.get("SWEEP_DEMO_REPO", "sweep-demo-app")
 DEMO_BASE_BRANCH = os.environ.get("SWEEP_DEMO_BASE_BRANCH", "main")
 DEMO_BRANCH = os.environ.get("SWEEP_DEMO_BRANCH", "flagsmith-sweep/demo")

@@ -2,6 +2,8 @@
 
 > Sweep turns retired Flagsmith rollouts into reviewable code cleanup.
 
+Repositories: [Flagsmith Sweep](https://github.com/Ishant-kumar-singh/flagsmith-sweep) · [stale demo app](https://github.com/Ishant-kumar-singh/sweep-demo-app).
+
 Sweep helps teams remove dead feature-flag branches after a rollout. It reads flag state from the Flagsmith Management API, finds supported usages with tree-sitter, and prepares a reviewable pull request. A flag is deleted from Flagsmith only after its cleanup PR is merged and someone runs `sweep retire --confirm`.
 
 ## Quickstart
@@ -28,7 +30,7 @@ python scripts/demo.py
 
 The demo starts the local Flagsmith stack when its API is not reachable, or reuses the configured API if it is already running. It seeds ten example flags, scans the sample app, and runs `sweep fix --apply` against a temporary local Git remote. Review the proposed diff and type `MERGE` when prompted to simulate approval; Sweep then simulates the PR merge and retires only flags whose code it rewrote. GitHub is simulated, so this command creates no GitHub repository and makes no network push. Docker needs network access to download the images on its first run.
 
-For the local simulation, `scripts/demo.py` can take its sample source from `SWEEP_DEMO_APP_PATH` and its simulated owner, repository, base branch, and cleanup branch from `SWEEP_DEMO_OWNER`, `SWEEP_DEMO_REPO`, `SWEEP_DEMO_BASE_BRANCH`, and `SWEEP_DEMO_BRANCH`. These settings only label the simulated GitHub flow. For a real target, point `sweep fix --repo` at its checkout; Sweep reads owner/repository from that checkout's `origin` remote, and `--base` selects the PR base branch. See [env.example](env.example) and [the manual runbook](REAL_RUN.md).
+For the local simulation, `scripts/demo.py` can take its sample source from `SWEEP_DEMO_APP_PATH` and its simulated owner, repository, base branch, and cleanup branch from `SWEEP_DEMO_OWNER`, `SWEEP_DEMO_REPO`, `SWEEP_DEMO_BASE_BRANCH`, and `SWEEP_DEMO_BRANCH`. The defaults identify the public demo repository `Ishant-kumar-singh/sweep-demo-app` and its `main` base branch; these settings only label the simulated GitHub flow. For a real target, point `sweep fix --repo` at its checkout; Sweep reads owner/repository from that checkout's `origin` remote, and `--base` selects the PR base branch. See [env.example](env.example) and [the manual runbook](REAL_RUN.md).
 
 If you have GNU Make installed, `make demo` is an optional shortcut for `python scripts/demo.py`.
 
@@ -107,5 +109,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. The project is M
 - **Tests:** `python -m pytest tests/ -q` — 28 passed on the development Windows host.
 - **Local demo:** clean-clone run completed in 74.6 seconds with a cold Compose stack; a second clean-clone run completed in 37.1 seconds while reusing the running stack. GitHub was simulated by a local bare repository.
 - **Docker Action:** cold-built with `docker build --pull --no-cache`; a dry-run using GitHub-style `INPUT_*` variables, a mounted sample repository, a different container UID, and a fake local Flagsmith API planned three rewrites. This did not verify Flagsmith authentication or a hosted runner.
-- **CI:** the Python test and Docker image jobs are configured but have not run on GitHub.
+- **CI:** GitHub Actions run [46135205492](https://github.com/Ishant-kumar-singh/flagsmith-sweep/actions/runs/46135205492) passed both the Python test job and the cold Docker image build, including the different-user mounted-workspace check.
 - **Real GitHub PR test: pending.** It remains pending until the manual run in [REAL_RUN.md](REAL_RUN.md) is completed and confirmed.
