@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import typer
 
 from .api import FlagsmithClient
+from .fix import build_fix_plan, publish_fix, unified_diff
 from .models import Verdict
 from .scan import ScanConfig, scan_project
 
@@ -55,6 +59,53 @@ def scan(
         summary[f.verdict.value] = summary.get(f.verdict.value, 0) + 1
     typer.echo("\nSummary: " + ", ".join(f"{k}={v}" for k, v in summary.items()))
     typer.echo("Dry-run only — nothing was modified.")
+
+
+@app.command()
+def fix(
+    repo: str = typer.Option(".", "--repo", help="Repository root to scan and rewrite."),
+    project_id: int | None = typer.Option(None, "--project-id", help="Flagsmith project id (default: first project)."),
+    api_url: str = typer.Option("http://localhost:8000/api/v1/", "--api-url"),
+    master_key: str = typer.Option("", "--master-key", help='Master API key, e.g. "Api-Key <KEY>".'),
+    token: str = typer.Option("", "--token", help="Flagsmith auth token."),
+    min_age_days: int = typer.Option(30, "--min-age-days", help="Ignore flags younger than this many days."),
+    apply: bool = typer.Option(False, "--apply", help="Write a branch, push it, and open a GitHub pull request."),
+    github_token: str = typer.Option("", "--github-token", envvar="GITHUB_TOKEN", help="GitHub token (or set GITHUB_TOKEN)."),
+    base: str = typer.Option("", "--base", help="GitHub PR base branch (default: repository default)."),
+    branch: str = typer.Option("", "--branch", help="Name for the cleanup branch."),
+):
+    """Plan dead-code rewrites; --apply publishes them as a GitHub pull request."""
+    root = Path(repo).resolve()
+    client = FlagsmithClient(base_url=api_url, master_key=master_key or None, token=token or None)
+    cfg = ScanConfig(project_id=project_id, repo_root=str(root), min_age_days=min_age_days)
+    report = scan_project(client, project_id, cfg)
+    if report.errors:
+        for error in report.errors:
+            typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=2)
+
+    plan = build_fix_plan(root, report)
+    if not plan.changes:
+        typer.echo("No supported dead-code rewrites found.")
+    else:
+        typer.echo(f"Planned {sum(plan.transformed.values())} rewrite(s) in {len(plan.changes)} file(s):")
+        for path, new_text in sorted(plan.changes.items()):
+            diff = unified_diff(path, new_text, root)
+            if diff:
+                typer.echo(diff, nl=False)
+    if plan.needs_human:
+        typer.echo("\nNeeds human review:")
+        for item in plan.needs_human:
+            typer.echo(f"  - {item}")
+    if not apply:
+        typer.echo("Dry-run only — nothing was modified. Use --apply to publish a pull request.")
+        return
+    try:
+        url = publish_fix(root, report, plan, token=github_token or os.environ.get("GITHUB_TOKEN", ""), base=base or None, branch=branch or None)
+    except (RuntimeError, OSError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"Pull request created: {url}")
 
 
 if __name__ == "__main__":

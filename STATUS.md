@@ -42,4 +42,19 @@ Core package + rewriter; 10 passing tests.
   is exercised via the explicit-winner config path instead.
 - `probe_flag` is leftover test data in my dev instance (not created by seed.py).
 
+## Phase 4 — `sweep fix` ✅ (implementation complete)
+
+- Added a read-only rewrite plan by default; it prints a unified diff and never
+  writes source files unless `--apply` is supplied.
+- `sweep fix --apply` requires a clean working tree, creates a fresh branch from
+  the GitHub default branch (or `--base`), commits only planned source files,
+  pushes the branch, and opens a PR through the GitHub REST API.
+- PR body includes verdicts, evidence, changed files, and a needs-human list.
+- Experiment winner usages remain untouched until a variant-aware rewriter is
+  available; they are called out for human review.
+- GitHub token comes from `GITHUB_TOKEN` or `--github-token`; branch can be
+  overridden with `--branch`.
+- Full suite after Phase 4: `pytest tests/ -q` → 22 passed.
+- GitHub publishing not exercised yet; scheduled for the isolated throwaway-repo check in Phase 5 below.
+
 ---
