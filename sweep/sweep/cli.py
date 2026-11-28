@@ -10,6 +10,7 @@ import typer
 from .api import FlagsmithClient
 from .fix import build_fix_plan, publish_fix, unified_diff
 from .models import Verdict
+from .retire import retire_feature
 from .scan import ScanConfig, scan_project
 
 app = typer.Typer(add_completion=False, help="Retire dead Flagsmith flag code with tree-sitter.")
@@ -106,6 +107,30 @@ def fix(
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=2)
     typer.echo(f"Pull request created: {url}")
+
+
+@app.command()
+def retire(
+    project_id: int = typer.Option(..., "--project-id", help="Flagsmith project id."),
+    feature_id: int = typer.Option(..., "--feature-id", help="Flagsmith feature id to retire."),
+    pr_url: str = typer.Option(..., "--pr-url", help="Merged Flagsmith Sweep cleanup PR URL."),
+    api_url: str = typer.Option("http://localhost:8000/api/v1/", "--api-url"),
+    master_key: str = typer.Option("", "--master-key", help='Master API key, e.g. "Api-Key <KEY>".'),
+    token: str = typer.Option("", "--token", help="Flagsmith auth token."),
+    github_token: str = typer.Option("", "--github-token", envvar="GITHUB_TOKEN", help="GitHub token (or set GITHUB_TOKEN)."),
+    confirm: bool = typer.Option(False, "--confirm", help="Confirm deletion after the cleanup PR has merged."),
+):
+    """Delete a Flagsmith flag only after its named cleanup PR is merged."""
+    client = FlagsmithClient(base_url=api_url, master_key=master_key or None, token=token or None)
+    try:
+        name = retire_feature(
+            client, project_id=project_id, feature_id=feature_id, pr_url=pr_url,
+            github_token=github_token or os.environ.get("GITHUB_TOKEN", ""), confirmed=confirm,
+        )
+    except (RuntimeError, OSError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"Retired Flagsmith flag: {name} (feature id {feature_id})")
 
 
 if __name__ == "__main__":

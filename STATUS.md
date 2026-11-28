@@ -59,4 +59,12 @@ Core package + rewriter; 10 passing tests.
 - Isolated fake-repository exercise: `sweep fix --apply` created the cleanup branch and commit, pushed to a local bare remote, and sent a PR body containing verdicts, evidence, changed files, and needs-human details.
 - **Could not verify:** A live GitHub push/PR; browser is signed out and no GitHub token was available. No push was made to the project repository.
 
+## Phase 5 — `sweep retire` ✅ (implementation complete)
+
+- Added `sweep retire --project-id --feature-id --pr-url`; it requires `--confirm`, checks GitHub that the PR is closed and merged, and verifies the Sweep PR body names the target feature before deleting it.
+- Added safety tests for missing confirmation, unmerged PRs, wrong-flag PRs, and a successful matched merged PR.
+- Live Flagsmith check: created a uniquely named disposable feature, invoked `sweep retire --confirm` with a stubbed merged Sweep PR response, and verified the feature endpoint returned 404 afterward. All ten seeded flags remained untouched.
+- Full suite: `pytest tests/ -q` → 27 passed.
+- **Could not verify:** GitHub's live merged-PR API response; this check used a stub because no GitHub token was available.
+
 ---
