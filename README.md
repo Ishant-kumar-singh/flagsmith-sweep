@@ -11,7 +11,7 @@ Requirements: Docker Desktop with Docker Compose, Python 3.10+, and Git on your 
 From the repository root, create a virtual environment, install Sweep, and run the full local demo. On Windows PowerShell:
 
 ```powershell
-py -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e "./sweep[dev]"
 python scripts/demo.py
