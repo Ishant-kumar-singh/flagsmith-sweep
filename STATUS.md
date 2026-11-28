@@ -98,4 +98,13 @@ Core package + rewriter; 10 passing tests.
 - Both drafts explicitly state that the checked-in demo simulates GitHub and that the real GitHub flow is not yet verified.
 - **Could not verify:** No video was recorded and no real GitHub PR was shown.
 
+## Clean-machine quickstart rehearsal ✅
+
+- Updated the README quickstart to create and activate a project-local virtual environment, install `./sweep[dev]`, and make `python scripts/demo.py` the primary demo command. `make demo` is documented as an optional shortcut.
+- Added a POSIX shell variant and Windows PowerShell instructions for setting `GITHUB_TOKEN` only for one session using secure input, then removing it.
+- Fresh-clone rehearsal exposed that this Windows host has `python` but no `py` launcher. The PowerShell venv command now uses `python`.
+- Cloned the committed project into a separate temporary folder, installed dependencies into its isolated venv, and ran the README demo. It started the local Flagsmith stack, seeded and scanned ten flags, produced the cleanup PR payload against the simulated local remote, completed the typed `MERGE` path, and retired the three rewritten flags. Runtime: 74.6 seconds after dependencies were installed.
+- The first attempt found the original local Flagsmith stack already running and occupying the fixed container name. Stopped those containers without deleting their data, completed the fresh-clone run, then restored the original stack from its existing volume.
+- **Could not verify:** Real GitHub repository creation, push, or PR; the demo simulates GitHub and no real repository was touched.
+
 ---
