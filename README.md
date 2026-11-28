@@ -47,6 +47,14 @@ This repository contains a Docker action at its root. It supports `scan` and `fi
 - `--min-age-days`: age gate; default is 30. The demo uses 0.
 - `GITHUB_TOKEN`: token used for GitHub repository/PR API calls and Git HTTPS push authentication.
 
+## Limitations
+
+- **Experiment winners are report-only.** Sweep does not rewrite multivariate branches, even when a winning variant is known; those usages need human review.
+- **Languages:** JavaScript, TypeScript, and Python only.
+- **Rewrite patterns:** supported boolean checks are limited to `if/else`, ternary expressions, and simple early-return guards. Compound conditions, `else if` chains, dynamic flag names, value-based variant selection, and other shapes are left for human review.
+- **Early returns:** when Sweep proves a guard always fires, it keeps the `return` but leaves the code after it in place. That code may be unreachable; Sweep does not remove it automatically.
+- A successful rewrite means the tree-sitter pattern was recognized, not that the application has been compiled or its behavior tested. Review and run the project's own checks before merging.
+
 ## Development
 
 ```bash

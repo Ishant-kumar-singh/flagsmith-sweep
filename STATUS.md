@@ -85,4 +85,10 @@ Core package + rewriter; 10 passing tests.
 - Validation: `docker build -t flagsmith-sweep:local -f Dockerfile .` succeeded; the built container ran `sweep scan` against the live local Flagsmith instance in read-only mode. Full suite: 28 passed.
 - **Could not verify:** Running the action on a hosted GitHub Actions runner or publishing a tagged action release; no GitHub credentials/repository were available.
 
+## Phase 8 — limitations ✅
+
+- README now states that experiment winners are report-only; supported languages are JS/TS/Python; rewrite scope is `if/else`, ternary, and simple early-return patterns; and code after an always-firing guard is left in place.
+- Also documents dynamic keys, compound/else-if patterns, variant value selection, and the need for project-level checks.
+- Documentation-only change; no additional runtime behavior was introduced.
+
 ---
