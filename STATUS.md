@@ -54,7 +54,9 @@ Core package + rewriter; 10 passing tests.
   available; they are called out for human review.
 - GitHub token comes from `GITHUB_TOKEN` or `--github-token`; branch can be
   overridden with `--branch`.
-- Full suite after Phase 4: `pytest tests/ -q` → 22 passed.
-- GitHub publishing not exercised yet; scheduled for the isolated throwaway-repo check in Phase 5 below.
+- The GitHub token is supplied to Git over an HTTPS authorization header via the child-process environment, not command arguments.
+- Full suite after Phase 4: `pytest tests/ -q` → 23 passed (22 existing plus the isolated fix integration test).
+- Isolated fake-repository exercise: `sweep fix --apply` created the cleanup branch and commit, pushed to a local bare remote, and sent a PR body containing verdicts, evidence, changed files, and needs-human details.
+- **Could not verify:** A live GitHub push/PR; browser is signed out and no GitHub token was available. No push was made to the project repository.
 
 ---

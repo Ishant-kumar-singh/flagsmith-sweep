@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import base64
 import os
 import re
 import subprocess
@@ -88,11 +89,29 @@ def unified_diff(path: Path, new_text: str, root: Path) -> str:
     ))
 
 
-def _git(root: Path, *args: str) -> str:
-    proc = subprocess.run(["git", *args], cwd=root, text=True, capture_output=True)
+def _git(root: Path, *args: str, extra_env: dict[str, str] | None = None) -> str:
+    env = None
+    if extra_env:
+        env = os.environ.copy()
+        env.update(extra_env)
+    proc = subprocess.run(["git", *args], cwd=root, text=True, capture_output=True, env=env)
     if proc.returncode:
         raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"git {' '.join(args)} failed")
     return proc.stdout.strip()
+
+
+def _github_git_auth_env(token: str) -> dict[str, str]:
+    """Supply GitHub HTTPS auth to git without putting the token in argv/config."""
+    try:
+        index = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    except ValueError:
+        index = 0
+    credential = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
+    return {
+        "GIT_CONFIG_COUNT": str(index + 1),
+        f"GIT_CONFIG_KEY_{index}": "http.https://github.com/.extraheader",
+        f"GIT_CONFIG_VALUE_{index}": f"AUTHORIZATION: basic {credential}",
+    }
 
 
 def _github_slug(remote: str) -> str:
@@ -150,7 +169,7 @@ def publish_fix(
         relpaths = [path.relative_to(root).as_posix() for path in plan.changes]
         _git(root, "add", "--", *relpaths)
         _git(root, "commit", "-m", "Remove retired Flagsmith flag code")
-        _git(root, "push", "--set-upstream", "origin", branch)
+        _git(root, "push", "--set-upstream", "origin", branch, extra_env=_github_git_auth_env(token))
     except Exception:
         raise
 
