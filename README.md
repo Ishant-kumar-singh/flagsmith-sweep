@@ -1,5 +1,7 @@
 # Flagsmith Sweep
 
+> Sweep turns retired Flagsmith rollouts into reviewable code cleanup.
+
 Sweep helps teams remove dead feature-flag branches after a rollout. It reads flag state from the Flagsmith Management API, finds supported usages with tree-sitter, and prepares a reviewable pull request. A flag is deleted from Flagsmith only after its cleanup PR is merged and someone runs `sweep retire --confirm`.
 
 ## One-minute quickstart

@@ -91,4 +91,11 @@ Core package + rewriter; 10 passing tests.
 - Also documents dynamic keys, compound/else-if patterns, variant value selection, and the need for project-level checks.
 - Documentation-only change; no additional runtime behavior was introduced.
 
+## Phase 7 — submission materials ✅ (drafted)
+
+- Reworded the tagline to “Sweep turns retired Flagsmith rollouts into reviewable code cleanup.”
+- Added a timed 90-second demo script and a one-page submission summary mapped to use of Flagsmith, impact, creativity, and demo video.
+- Both drafts explicitly state that the checked-in demo simulates GitHub and that the real GitHub flow is not yet verified.
+- **Could not verify:** No video was recorded and no real GitHub PR was shown.
+
 ---
