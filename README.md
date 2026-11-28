@@ -26,7 +26,7 @@ python -m pip install -e "./sweep[dev]"
 python scripts/demo.py
 ```
 
-The demo starts the local Flagsmith stack, seeds ten example flags, scans the sample app, and runs `sweep fix --apply` against a temporary local Git remote. Review the proposed diff and type `MERGE` when prompted to simulate approval; Sweep then simulates the PR merge and retires only flags whose code it rewrote. GitHub is simulated, so this command creates no GitHub repository and makes no network push. Docker needs network access to download the images on its first run.
+The demo starts the local Flagsmith stack when its API is not reachable, or reuses the configured API if it is already running. It seeds ten example flags, scans the sample app, and runs `sweep fix --apply` against a temporary local Git remote. Review the proposed diff and type `MERGE` when prompted to simulate approval; Sweep then simulates the PR merge and retires only flags whose code it rewrote. GitHub is simulated, so this command creates no GitHub repository and makes no network push. Docker needs network access to download the images on its first run.
 
 If you have GNU Make installed, `make demo` is an optional shortcut for `python scripts/demo.py`.
 

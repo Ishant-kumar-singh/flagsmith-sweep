@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sweep"))
@@ -53,6 +55,19 @@ def login() -> tuple[FlagsmithClient, str]:
     return FlagsmithClient(base_url=BASE, token=token), token
 
 
+def flagsmith_api_is_reachable() -> bool:
+    """Avoid starting a second Compose stack when the configured API is up."""
+    parsed = urlsplit(BASE)
+    if not parsed.hostname:
+        return False
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((parsed.hostname, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
 def project_id_for(client: FlagsmithClient) -> int:
     projects = client.list_projects()
     project = next((item for item in projects if item.get("name") == DEMO_PROJECT), None)
@@ -81,8 +96,11 @@ def prepare_repo(parent: Path) -> tuple[Path, Path]:
 
 def main() -> int:
     started = time.perf_counter()
-    print("[1/6] Starting the local Flagsmith stack...")
-    run(["docker", "compose", "up", "-d", "--wait"])
+    if flagsmith_api_is_reachable():
+        print(f"[1/6] Reusing reachable Flagsmith API at {BASE}...")
+    else:
+        print("[1/6] Starting the local Flagsmith stack...")
+        run(["docker", "compose", "up", "-d", "--wait"])
     print("[2/6] Seeding the ten-flag demo project...")
     result = run([sys.executable, "seed/seed.py", "--project", DEMO_PROJECT], capture=True)
     if "Seed complete." not in result.stdout:
