@@ -4,20 +4,28 @@
 
 Sweep helps teams remove dead feature-flag branches after a rollout. It reads flag state from the Flagsmith Management API, finds supported usages with tree-sitter, and prepares a reviewable pull request. A flag is deleted from Flagsmith only after its cleanup PR is merged and someone runs `sweep retire --confirm`.
 
-## One-minute quickstart
+## Quickstart
 
-Requirements: Docker Compose, Python 3.10+, Git, and a Flagsmith Management API token.
+Requirements: Docker Desktop with Docker Compose, Python 3.10+, and Git on your `PATH`. The first run downloads the Flagsmith images and can take several minutes.
 
-```bash
+From the repository root, install Sweep and run the full local demo:
+
+```powershell
+python -m pip install -e "./sweep[dev]"
+python scripts/demo.py
+```
+
+The demo starts the local Flagsmith stack, seeds ten example flags, scans the sample app, and runs `sweep fix --apply` against a temporary local Git remote. Review the proposed diff and type `MERGE` when prompted to simulate approval; Sweep then simulates the PR merge and retires only flags whose code it rewrote. GitHub is simulated, so this command creates no GitHub repository and makes no network push. Docker needs network access to download the images on its first run.
+
+If you have GNU Make installed, `make demo` is an optional shortcut for `python scripts/demo.py`.
+
+To run just a read-only scan against the local instance instead, start and seed Flagsmith, install Sweep as above, then log in and scan:
+
+```powershell
 docker compose up -d --wait
 python seed/seed.py
-python -m pip install -e ./sweep
-
-# The seeded local account is for development only.
-TOKEN=$(curl -sS -X POST http://localhost:8000/api/v1/auth/login/ \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@example.com","password":"supersecret123"}' | python -c 'import json,sys; print(json.load(sys.stdin)["key"])')
-sweep scan --api-url http://localhost:8000/api/v1/ --token "$TOKEN" --min-age-days 0
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/v1/auth/login/ -ContentType 'application/json' -Body '{"email":"admin@example.com","password":"supersecret123"}'
+sweep scan --api-url http://localhost:8000/api/v1/ --token $login.key --min-age-days 0
 ```
 
 `sweep scan` is read-only. To preview a cleanup diff, use `sweep fix` from a clean checkout. To publish a branch and pull request, add `--apply` and set `GITHUB_TOKEN` with repository contents and pull-request write access. Never use the local demo credentials outside a disposable development instance.
@@ -34,8 +42,6 @@ sweep retire --project-id ID --feature-id ID --pr-url URL [--confirm]
 - `fix` prints a diff by default. `--apply` requires a clean Git working tree, commits supported rewrites on a new branch, pushes it, and opens a PR. It never merges automatically.
 - `retire` requires `--confirm`, checks the PR is merged and its body names the target flag, then deletes that feature in Flagsmith.
 
-For the repeatable local story, install the Python dependencies and run `make demo`. This starts the local stack, seeds flags, scans a sample app, shows the rewrite, waits for a typed `MERGE`, and simulates the GitHub PR and merge against a local bare Git remote. The demo does not contact GitHub.
-
 ## GitHub Action
 
 This repository contains a Docker action at its root. It supports `scan` and `fix`; the default is dry-run. For real PR creation, use `command: fix`, `apply: "true"`, `github_token: ${{ github.token }}`, and grant `contents: write` plus `pull-requests: write`. The runner must be able to reach the configured Flagsmith API. See [the example workflow](.github/workflows/sweep-example.yml).
@@ -49,6 +55,18 @@ This repository contains a Docker action at its root. It supports `scan` and `fi
 - `--min-age-days`: age gate; default is 30. The demo uses 0.
 - `GITHUB_TOKEN`: token used for GitHub repository/PR API calls and Git HTTPS push authentication.
 
+For a real `sweep fix --apply` run, use a GitHub token with contents and pull-request write access. In Windows PowerShell, set it only for the current session (and commands started from it), then remove it when finished:
+
+```powershell
+$secureToken = Read-Host "GitHub token" -AsSecureString
+$env:GITHUB_TOKEN = [System.Net.NetworkCredential]::new("", $secureToken).Password
+sweep fix --apply
+Remove-Item Env:GITHUB_TOKEN
+Remove-Variable secureToken
+```
+
+The environment variable is not saved permanently. Keep the token private and never commit it.
+
 ## Limitations
 
 - **Experiment winners are report-only.** Sweep does not rewrite multivariate branches, even when a winning variant is known; those usages need human review.
@@ -59,10 +77,9 @@ This repository contains a Docker action at its root. It supports `scan` and `fi
 
 ## Development
 
-```bash
+```powershell
 python -m pip install -e "./sweep[dev]"
 python -m pytest tests/ -q
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. The project is MIT licensed; see [LICENSE](LICENSE).
-
