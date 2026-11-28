@@ -1,0 +1,10 @@
+
+Flag Verdict                        Evidence
+  flag_1                     ON_EVERYWHERE                fixture evidence  (1 usage(s))
+  flag_2                     OFF_EVERYWHERE               fixture evidence
+  flag_3                     EXPERIMENT_WINNER            fixture evidence
+  flag_4                     UNSURE                       fixture evidence
+  flag_5                     SKIPPED                      fixture evidence
+
+Summary: ON_EVERYWHERE=1, OFF_EVERYWHERE=1, EXPERIMENT_WINNER=1, UNSURE=1, SKIPPED=1
+Dry-run only — nothing was modified.

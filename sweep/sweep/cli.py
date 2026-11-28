@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import typer
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
 
 from .api import FlagsmithClient
 from .fix import build_fix_plan, publish_fix, unified_diff
@@ -47,13 +51,30 @@ def scan(
         typer.echo("No flags found.")
         return
 
-    typer.echo("\nFlag Verdict                        Evidence")
-    for flag in report.flags:
-        color = VERDICT_COLOR.get(flag.verdict, "white")
-        verdict = typer.style(flag.verdict.value, fg=color)
-        usages = report.usages.get(flag.name, [])
-        usage_note = f"  ({len(usages)} usage(s))" if usages else ""
-        typer.echo(f"  {flag.name:<26} {verdict:<28} {'; '.join(flag.evidence)[:70]}{usage_note}")
+    if sys.stdout.isatty():
+        table = Table(show_header=True, header_style="bold", pad_edge=False)
+        table.add_column("Verdict", no_wrap=True)
+        table.add_column("Flag", no_wrap=True)
+        table.add_column("Usages", justify="right", no_wrap=True)
+        table.add_column("Reason", overflow="fold")
+        for flag in report.flags:
+            color = VERDICT_COLOR.get(flag.verdict, "white")
+            usages = report.usages.get(flag.name, [])
+            table.add_row(
+                Text(flag.verdict.value, style=color),
+                flag.name,
+                str(len(usages)),
+                "; ".join(flag.evidence),
+            )
+        Console(file=sys.stdout).print(table)
+    else:
+        # Keep stable, plain output for redirected streams, CI, and test capture.
+        typer.echo("\nFlag Verdict                        Evidence")
+        for flag in report.flags:
+            verdict = flag.verdict.value
+            usages = report.usages.get(flag.name, [])
+            usage_note = f"  ({len(usages)} usage(s))" if usages else ""
+            typer.echo(f"  {flag.name:<26} {verdict:<28} {'; '.join(flag.evidence)[:70]}{usage_note}")
 
     summary = {}
     for f in report.flags:

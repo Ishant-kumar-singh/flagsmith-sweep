@@ -2,6 +2,13 @@
 
 Live status log for the Flagsmith Sweep project. Updated after every phase.
 
+## Final stretch — Step 1: scan output polish ✅
+
+- Terminal output now uses a Rich table with verdict, flag, usage count, and reason; verdicts are color-coded. Non-terminal output retains the previous plain-text format.
+- Added Rich as a direct dependency and a golden CLI test for captured plain-text output.
+- **Works:** `tests/test_cli.py` → 1 passed; full suite → 28 passed when run with process access for the Git-backed integration test.
+- **Could not verify:** Full suite in the default sandbox still hits the Windows Git/MSYS named-object permission error in the existing Git-backed test. Step 4 will remove that test's dependence on special process permissions.
+
 ## Phase 1 — vertical slice ✅ (committed)
 Core package + rewriter; 10 passing tests.
 
