@@ -149,4 +149,10 @@ Core package + rewriter; 10 passing tests.
 - Skipped as instructed because Steps 1–5 are not all complete. No HTML output option or other scan capability was added.
 - **Could not verify:** Not applicable; this step is intentionally gated on Step 5 completion.
 
+## Final stretch — Step 7 README verification pass ✅
+
+- Kept `python scripts/demo.py` as the primary demo command and clarified that `make demo` is optional. Added the measured 74.6-second cold-stack and 37.1-second reused-stack timings, with the cached-image qualification.
+- Added a verification section listing only completed checks and clearly marking the real GitHub PR test as **pending**. Kept the limitations section and added no runtime capability.
+- **Could not verify:** A no-cache image-download timing, hosted CI, the blocked clean Linux Action workflow, or a real GitHub PR. The detailed blockers and manual actions are in `REAL_RUN.md`.
+
 ---

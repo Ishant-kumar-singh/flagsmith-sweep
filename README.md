@@ -30,6 +30,11 @@ The demo starts the local Flagsmith stack when its API is not reachable, or reus
 
 If you have GNU Make installed, `make demo` is an optional shortcut for `python scripts/demo.py`.
 
+In the clean-clone rehearsal, the demo took **74.6 seconds with a cold stack**
+(the Compose containers had to start; Docker images were already cached) and
+**37.1 seconds when reusing a running stack**. Image downloads on a machine with
+no cached Flagsmith images add time and were not included in those measurements.
+
 To run just a read-only scan against the local instance instead, start and seed Flagsmith, install Sweep as above, then log in and scan:
 
 ```powershell
@@ -94,3 +99,11 @@ python -m pytest tests/ -q
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. The project is MIT licensed; see [LICENSE](LICENSE).
+
+## Verification status
+
+- **Tests:** `python -m pytest tests/ -q` — 28 passed on the development Windows host.
+- **Local demo:** clean-clone run completed in 74.6 seconds with a cold Compose stack; a second clean-clone run completed in 37.1 seconds while reusing the running stack. GitHub was simulated by a local bare repository.
+- **Docker Action:** cold-built with `docker build --pull --no-cache`; a dry-run using GitHub-style `INPUT_*` variables, a mounted sample repository, a different container UID, and a fake local Flagsmith API planned three rewrites. This did not verify Flagsmith authentication or a hosted runner.
+- **CI:** the Python test and Docker image jobs are configured but have not run on GitHub.
+- **Real GitHub PR test: pending.** It remains pending until the manual run in [REAL_RUN.md](REAL_RUN.md) is completed and confirmed.
