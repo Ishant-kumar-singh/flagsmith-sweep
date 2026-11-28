@@ -67,4 +67,14 @@ Core package + rewriter; 10 passing tests.
 - Full suite: `pytest tests/ -q` → 27 passed.
 - **Could not verify:** GitHub's live merged-PR API response; this check used a stub because no GitHub token was available.
 
+## Phase 7 — local demo ✅ (simulated GitHub path)
+
+- Added realistic JavaScript and Python sample code covering all ten seeded flag names.
+- Added `make demo` → `scripts/demo.py`: starts Docker, seeds, scans, runs `sweep fix --apply` against a disposable local bare remote, pauses for a typed `MERGE`, merges locally, then retires only rewritten flags with a mocked merged-PR response.
+- Made identity seeding idempotent; verified rerunning the seed script does not add duplicate `employee-123` identities.
+- Demo completed twice against the local Flagsmith instance in 20.6s and 20.2s. Each run showed exactly ten flags and retired only the three rewritten flags; the ten-flag dataset was reseeded between runs.
+- Fixed the scan CLI's unsupported `dim` color (`SKIPPED` now renders as `bright_black`) and deduplicated needs-human notes per flag/file. Added a CLI regression test and coverage for duplicate usages.
+- Full suite: `pytest tests/ -q` → 28 passed.
+- **Could not verify:** The GitHub API/push/merge path is simulated, `make` is not installed on this Windows host (the Python demo script was run directly), and no actual video was recorded.
+
 ---

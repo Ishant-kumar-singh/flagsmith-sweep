@@ -20,7 +20,7 @@ VERDICT_COLOR = {
     Verdict.OFF_EVERYWHERE: "green",
     Verdict.EXPERIMENT_WINNER: "cyan",
     Verdict.UNSURE: "yellow",
-    Verdict.SKIPPED: "dim",
+    Verdict.SKIPPED: "bright_black",
 }
 
 

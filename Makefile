@@ -23,3 +23,7 @@ fix:
 
 retire:
 	python -m sweep.cli retire
+
+# --- end-to-end local demo (uses a simulated GitHub remote) ---
+demo:
+	python scripts/demo.py

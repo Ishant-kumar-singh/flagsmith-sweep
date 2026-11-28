@@ -272,16 +272,27 @@ def main() -> int:
         print(f"  (segment override note) {e}")
 
     # ---------- identity override for employee_discount ----------
-    ident = api.post(f"environments/{dev_key}/identities/", {"identifier": "employee-123"})
+    identities = as_list(api.get(f"environments/{dev_key}/identities/?identifier=employee-123"))
+    ident = next((item for item in identities if item.get("identifier") == "employee-123"), None)
+    if not ident:
+        ident = api.post(f"environments/{dev_key}/identities/", {"identifier": "employee-123"})
     iid = ident.get("id")
-    try:
+    document = api.get(f"environments/{dev_key}/document/")
+    identity = next(
+        (item for item in document.get("identity_overrides") or [] if item.get("identifier") == "employee-123"),
+        {},
+    )
+    identity_feature_ids = {
+        (state.get("feature") or {}).get("id") for state in identity.get("identity_features") or []
+    }
+    if flags["employee_discount"]["id"] not in identity_feature_ids:
         api.post(
             f"environments/{dev_key}/identities/{iid}/featurestates/",
             {"feature": flags["employee_discount"]["id"], "enabled": False},
         )
         print(f"  identity override: employee_discount -> identity {iid}")
-    except ApiError as e:
-        print(f"  (identity override note) {e}")
+    else:
+        print(f"  identity override already exists for employee_discount -> identity {iid}")
 
     print("\nSeed complete.")
     print(json.dumps({

@@ -61,7 +61,10 @@ def test_fix_apply_pushes_branch_and_opens_detailed_pr(monkeypatch, tmp_path: Pa
     report = ScanReport(
         flags=[on_flag, off_flag, unsure_flag],
         usages={
-            on_flag.name: [Usage(str(source_path), 1, 1, "if_else", on_flag.name, "javascript")],
+            on_flag.name: [
+                Usage(str(source_path), 1, 1, "if_else", on_flag.name, "javascript"),
+                Usage(str(source_path), 3, 3, "other", on_flag.name, "javascript"),
+            ],
             off_flag.name: [Usage(str(source_path), 2, 2, "if_else", off_flag.name, "javascript")],
             unsure_flag.name: [],
         },
@@ -122,6 +125,7 @@ def test_fix_apply_pushes_branch_and_opens_detailed_pr(monkeypatch, tmp_path: Pa
     assert "legacy_banner — OFF_EVERYWHERE" in body
     assert "Files changed" in body and "checkout.js" in body
     assert "Needs human review" in body and "unsupported condition pattern" in body
+    assert body.count("unsupported condition pattern") == 1
     assert "beta_feature — UNSURE" in body and "segment override present" in body
 
     expected_auth = base64.b64encode(b"x-access-token:smoke-secret").decode("ascii")

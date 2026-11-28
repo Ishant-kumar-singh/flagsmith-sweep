@@ -32,6 +32,7 @@ def build_fix_plan(repo_root: str | Path, report: ScanReport) -> FixPlan:
     root = Path(repo_root).resolve()
     contents: dict[Path, str] = {}
     plan = FixPlan()
+    processed: set[tuple[str, Path]] = set()
     eligible = (Verdict.ON_EVERYWHERE, Verdict.OFF_EVERYWHERE, Verdict.EXPERIMENT_WINNER)
     for flag in report.flags:
         if flag.verdict not in eligible:
@@ -51,6 +52,10 @@ def build_fix_plan(repo_root: str | Path, report: ScanReport) -> FixPlan:
             except ValueError:
                 plan.needs_human.append(f"{flag.name}: usage is outside repository: {usage.path}")
                 continue
+            key = (flag.name, path)
+            if key in processed:
+                continue
+            processed.add(key)
             if path not in contents:
                 try:
                     with path.open("r", encoding="utf-8", newline="") as source_file:
