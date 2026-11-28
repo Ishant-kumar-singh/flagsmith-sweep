@@ -144,4 +144,9 @@ Core package + rewriter; 10 passing tests.
 - No workflow was added and no token was requested, inspected, or used. The one-hour window began at 08:56 UTC; this blocker was identified before attempting any credentialed run.
 - **Could not verify:** The requested clean Linux runner path and ten-flag Action assertions. Step 5 is incomplete and awaits the policy decision documented in `REAL_RUN.md`.
 
+## Final stretch — Step 6 HTML report ⏭️
+
+- Skipped as instructed because Steps 1–5 are not all complete. No HTML output option or other scan capability was added.
+- **Could not verify:** Not applicable; this step is intentionally gated on Step 5 completion.
+
 ---
