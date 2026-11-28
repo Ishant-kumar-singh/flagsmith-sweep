@@ -138,4 +138,10 @@ Core package + rewriter; 10 passing tests.
 - Ran `.venv\Scripts\python -m pytest tests/ -q`: **28 passed**. Staging with `git add --renormalize .` produced no broad line-ending churn; only the intended CI/test files and `.gitattributes` are changed.
 - **Could not verify:** The hosted CI jobs have not run on GitHub; the separate image build and ownership check are configured but await CI execution.
 
+## Final stretch — Step 5 clean Linux Action workflow ⛔
+
+- The exact blocker is recorded in `REAL_RUN.md`. The disposable Compose stack has no configured master key; `seed.py` obtains a user token, while the Action currently accepts only `master_key` and passes it as the Authorization header. A clean-runner proof would need to capture and pass that generated token or change the Action adapter; the user explicitly prohibited token handling and froze all code outside Step 1.
+- No workflow was added and no token was requested, inspected, or used. The one-hour window began at 08:56 UTC; this blocker was identified before attempting any credentialed run.
+- **Could not verify:** The requested clean Linux runner path and ten-flag Action assertions. Step 5 is incomplete and awaits the policy decision documented in `REAL_RUN.md`.
+
 ---

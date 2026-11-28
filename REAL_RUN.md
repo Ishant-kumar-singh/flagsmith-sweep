@@ -129,3 +129,22 @@ In GitHub, open **Settings → Developer settings → Personal access tokens →
 - This local Compose setup has no dashboard UI. Do not treat http://localhost:8000 as a dashboard; it is the Management API endpoint.
 - Do not push the Sweep project itself or use a non-disposable repository for the real test.
 
+## Clean Linux Action example — blocked pending a policy change
+
+The Docker Action requires a Flagsmith Management API credential in
+`master_key`. The disposable Compose stack does not configure a master key; the
+seed script authenticates by logging in and receives a user token. The Action
+adapter passes `master_key` directly as the Authorization header and has no
+separate user-token input. A clean-runner proof against the freshly seeded local
+stack would therefore have to capture and pass that generated token, which
+conflicts with the current instruction not to ask for or handle any token.
+Supporting the seeded stack without passing a token would require changing the
+Action adapter, which is outside the feature-freeze allowance.
+
+No clean-runner workflow was added or claimed as verified. Before that step can
+be completed, decide whether a workflow may pass a short-lived token generated
+inside its disposable local Flagsmith instance, or lift the feature freeze to
+add an Action input for user-token authentication. The local Docker Action smoke
+test used a fake API and placeholder input only; it did not validate Flagsmith
+authentication.
+
