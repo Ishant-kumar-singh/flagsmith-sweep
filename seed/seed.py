@@ -53,6 +53,7 @@ import urllib.request
 
 DEFAULT_API_URL = os.environ.get("FLAGSMITH_API_URL", "http://localhost:8000/api/v1/")
 BOOTSTRAP_EMAIL = os.environ.get("FLAGSMITH_BOOTSTRAP_EMAIL", "admin@example.com")
+# Throwaway bootstrap credentials for a local disposable Flagsmith demo stack only.
 BOOTSTRAP_PASSWORD = os.environ.get("FLAGSMITH_BOOTSTRAP_PASSWORD", "supersecret123")
 PERMANENT_TAG_LABEL = "permanent"
 
