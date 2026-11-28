@@ -8,9 +8,20 @@ Sweep helps teams remove dead feature-flag branches after a rollout. It reads fl
 
 Requirements: Docker Desktop with Docker Compose, Python 3.10+, and Git on your `PATH`. The first run downloads the Flagsmith images and can take several minutes.
 
-From the repository root, install Sweep and run the full local demo:
+From the repository root, create a virtual environment, install Sweep, and run the full local demo. On Windows PowerShell:
 
 ```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e "./sweep[dev]"
+python scripts/demo.py
+```
+
+On macOS or Linux, use the equivalent activation command:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -e "./sweep[dev]"
 python scripts/demo.py
 ```
