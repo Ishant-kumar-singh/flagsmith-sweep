@@ -9,6 +9,13 @@ Live status log for the Flagsmith Sweep project. Updated after every phase.
 - **Works:** `tests/test_cli.py` → 1 passed; full suite → 28 passed when run with process access for the Git-backed integration test.
 - **Could not verify:** Full suite in the default sandbox still hits the Windows Git/MSYS named-object permission error in the existing Git-backed test. Step 4 will remove that test's dependence on special process permissions.
 
+## Final stretch — Step 2: manual GitHub runbook ✅
+
+- Added `REAL_RUN.md` with PowerShell commands for the user to create a disposable private repository, push only the sample app, create a one-day fine-grained PAT limited to that repository with Contents and Pull requests read/write, set it for one session, run `sweep fix --apply`, review/merge, retire the three rewritten flags, verify removal, and revoke the token.
+- Included expected output at each stage and a warning that this repository's Compose stack has no Flagsmith dashboard. The runbook gives an API verification fallback.
+- **Works:** runbook commands and expected states were reviewed against the current CLI, sample files, seed script, and retire guard.
+- **Could not verify:** No repository was created or pushed, no token was created/handled, and no real PR was run; these are intentionally manual steps for the user.
+
 ## Phase 1 — vertical slice ✅ (committed)
 Core package + rewriter; 10 passing tests.
 
