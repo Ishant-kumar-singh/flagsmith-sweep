@@ -27,8 +27,14 @@ from sweep.fix import build_fix_plan
 BASE = os.environ.get("FLAGSMITH_API_URL", "http://localhost:8000/api/v1/")
 EMAIL = os.environ.get("FLAGSMITH_BOOTSTRAP_EMAIL", "admin@example.com")
 PASSWORD = os.environ.get("FLAGSMITH_BOOTSTRAP_PASSWORD", "supersecret123")
-GITHUB_REMOTE = "https://github.com/fake-owner/flagsmith-sweep-demo.git"
-FAKE_PR_URL = "https://github.com/fake-owner/flagsmith-sweep-demo/pull/1"
+DEMO_OWNER = os.environ.get("SWEEP_DEMO_OWNER", "demo-owner")
+DEMO_REPO = os.environ.get("SWEEP_DEMO_REPO", "sweep-demo-app")
+DEMO_BASE_BRANCH = os.environ.get("SWEEP_DEMO_BASE_BRANCH", "main")
+DEMO_BRANCH = os.environ.get("SWEEP_DEMO_BRANCH", "flagsmith-sweep/demo")
+SAMPLE_APP = Path(os.environ.get("SWEEP_DEMO_APP_PATH", str(ROOT / "demo" / "sample_app"))).resolve()
+GITHUB_REMOTE = f"https://github.com/{DEMO_OWNER}/{DEMO_REPO}.git"
+GITHUB_REPOSITORY_API = f"https://api.github.com/repos/{DEMO_OWNER}/{DEMO_REPO}"
+FAKE_PR_URL = f"https://github.com/{DEMO_OWNER}/{DEMO_REPO}/pull/1"
 DEMO_PROJECT = "Sweep Demo"
 
 
@@ -79,18 +85,23 @@ def project_id_for(client: FlagsmithClient) -> int:
 def prepare_repo(parent: Path) -> tuple[Path, Path]:
     bare = parent / "origin.git"
     repo = parent / "sample-repo"
-    sample = ROOT / "demo" / "sample_app"
-    shutil.copytree(sample, repo)
-    git(parent, "init", "--bare", "--initial-branch=main", str(bare))
-    git(repo, "init", "--initial-branch=main")
+    if not SAMPLE_APP.is_dir():
+        raise RuntimeError(f"sample app folder does not exist: {SAMPLE_APP}")
+    shutil.copytree(
+        SAMPLE_APP,
+        repo,
+        ignore=shutil.ignore_patterns(".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache"),
+    )
+    git(parent, "init", "--bare", f"--initial-branch={DEMO_BASE_BRANCH}", str(bare))
+    git(repo, "init", f"--initial-branch={DEMO_BASE_BRANCH}")
     git(repo, "config", "user.name", "Sweep Demo")
     git(repo, "config", "user.email", "sweep-demo@example.invalid")
-    git(repo, "add", "checkout.js", "catalog.py")
+    git(repo, "add", "--all")
     git(repo, "commit", "-m", "Add sample feature-flag code")
     git(repo, "remote", "add", "origin", GITHUB_REMOTE)
     file_url = "file:///" + bare.as_posix().lstrip("/")
     git(repo, "config", f"url.{file_url}.insteadOf", GITHUB_REMOTE)
-    git(repo, "push", "origin", "main")
+    git(repo, "push", "origin", DEMO_BASE_BRANCH)
     return bare, repo
 
 
@@ -132,8 +143,8 @@ def main() -> int:
         # The temporary bare repo is the fake GitHub remote; API requests are
         # intercepted so no external repository or project remote is touched.
         def fake_get(url, **kwargs):
-            if url == "https://api.github.com/repos/fake-owner/flagsmith-sweep-demo":
-                return SimpleNamespace(status_code=200, text="", json=lambda: {"default_branch": "main"})
+            if url == GITHUB_REPOSITORY_API:
+                return SimpleNamespace(status_code=200, text="", json=lambda: {"default_branch": DEMO_BASE_BRANCH})
             if "/pulls/1" in url:
                 return SimpleNamespace(status_code=200, text="", json=lambda: {
                     "state": "closed", "merged": True, "merged_at": "2026-11-28T12:00:00Z",
@@ -159,7 +170,7 @@ def main() -> int:
         fix_result = CliRunner().invoke(cli.app, [
             "fix", "--repo", root_string, "--project-id", str(project_id), "--api-url", BASE,
             "--token", fs_token, "--min-age-days", "0", "--apply", "--github-token", "local-demo-token",
-            "--branch", "flagsmith-sweep/demo",
+            "--base", DEMO_BASE_BRANCH, "--branch", DEMO_BRANCH,
         ])
         if fix_result.exit_code:
             raise RuntimeError(fix_result.output)
@@ -168,14 +179,14 @@ def main() -> int:
         print(fix_result.output.strip())
         print(f"Simulated PR payload captured: {FAKE_PR_URL}")
 
-        branch = "flagsmith-sweep/demo"
+        branch = DEMO_BRANCH
         decision = input("Review the diff above. Type MERGE to simulate human approval and continue: ")
         if decision.strip() != "MERGE":
             print("Stopped before merge and retire; no Flagsmith flags were deleted.")
             return 1
-        git(repo, "switch", "main")
+        git(repo, "switch", DEMO_BASE_BRANCH)
         git(repo, "merge", "--no-ff", branch, "-m", "Human-reviewed Sweep cleanup")
-        git(repo, "push", "origin", "main")
+        git(repo, "push", "origin", DEMO_BASE_BRANCH)
         print("[5/6] Simulated a human review and merge of the local cleanup branch.")
         print("[6/6] Retiring only flags changed by the merged cleanup...")
         flags_by_name = {flag.name: flag for flag in report.flags}

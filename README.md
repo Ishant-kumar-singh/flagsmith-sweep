@@ -28,6 +28,8 @@ python scripts/demo.py
 
 The demo starts the local Flagsmith stack when its API is not reachable, or reuses the configured API if it is already running. It seeds ten example flags, scans the sample app, and runs `sweep fix --apply` against a temporary local Git remote. Review the proposed diff and type `MERGE` when prompted to simulate approval; Sweep then simulates the PR merge and retires only flags whose code it rewrote. GitHub is simulated, so this command creates no GitHub repository and makes no network push. Docker needs network access to download the images on its first run.
 
+For the local simulation, `scripts/demo.py` can take its sample source from `SWEEP_DEMO_APP_PATH` and its simulated owner, repository, base branch, and cleanup branch from `SWEEP_DEMO_OWNER`, `SWEEP_DEMO_REPO`, `SWEEP_DEMO_BASE_BRANCH`, and `SWEEP_DEMO_BRANCH`. These settings only label the simulated GitHub flow. For a real target, point `sweep fix --repo` at its checkout; Sweep reads owner/repository from that checkout's `origin` remote, and `--base` selects the PR base branch. See [env.example](env.example) and [the manual runbook](REAL_RUN.md).
+
 If you have GNU Make installed, `make demo` is an optional shortcut for `python scripts/demo.py`.
 
 In the clean-clone rehearsal, the demo took **74.6 seconds with a cold stack**

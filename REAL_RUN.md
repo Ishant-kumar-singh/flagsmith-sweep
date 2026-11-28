@@ -1,6 +1,6 @@
 # Real GitHub test runbook
 
-Follow this runbook manually in Windows PowerShell, starting from the root of a clean Sweep checkout. The agent has not created a repository, created or handled a token, or pushed to a remote. Use a new disposable **private** GitHub repository and delete it afterward if you no longer need it.
+Follow this runbook manually in Windows PowerShell, starting from the root of a clean Sweep checkout. The agent has created only the local sibling demo repository; it has not created a GitHub repository, handled a token, or pushed to a remote. Use a new disposable **private** GitHub repository and delete it afterward if you no longer need it.
 
 Prepare the CLI environment once in that PowerShell session:
 
@@ -10,40 +10,33 @@ Prepare the CLI environment once in that PowerShell session:
 
 **Expected:** pip reports the editable package and its dependencies installed; the prompt shows the virtual environment is active.
 
-## 1. Create an empty disposable repository
+## 1. Add a remote to the prepared demo app and push its initial commit
 
-On GitHub, create a private repository named **flagsmith-sweep-real-smoke**. Leave **Add a README**, **.gitignore**, and license unchecked so the remote starts empty. Note your GitHub login.
+Create a private, empty GitHub repository named **sweep-demo-app** yourself.
+Do not initialize it with a README, .gitignore, or license; the standalone demo
+folder already has those files and its initial local commit. Replace the owner
+placeholder below with your GitHub login before running the commands.
 
-From a clean checkout of Sweep, copy the sample app into a temporary folder, commit it, and push it to that disposable repository:
+    $SweepRoot = "D:\GitHub\Hackathon"
+    $DemoRepoPath = "D:\GitHub\sweep-demo-app"
+    $Owner = "<your-username>"
+    $RepoName = "sweep-demo-app"
+    $BaseBranch = "main"
+    Set-Location $DemoRepoPath
+    git remote add origin "https://github.com/$Owner/$RepoName.git"
+    git push -u origin $BaseBranch
+    git status --short --branch
 
-    $Owner = "YOUR_GITHUB_LOGIN"
-    $RepoName = "flagsmith-sweep-real-smoke"
-    $RepoPath = Join-Path $env:TEMP $RepoName
-    $SamplePath = Join-Path (Get-Location) "demo\sample_app"
-
-    if (Test-Path -LiteralPath $RepoPath) {
-        throw "Remove or rename the existing test folder first: $RepoPath"
-    }
-    New-Item -ItemType Directory -Path $RepoPath | Out-Null
-    Copy-Item -Path (Join-Path $SamplePath "*") -Destination $RepoPath -Recurse
-
-    git -C $RepoPath init -b main
-    git -C $RepoPath config user.name "YOUR_NAME"
-    git -C $RepoPath config user.email "YOUR_GITHUB_NOREPLY_EMAIL"
-    git -C $RepoPath add .
-    git -C $RepoPath commit -m "Add sample Flagsmith app"
-    git -C $RepoPath remote add origin "https://github.com/$Owner/$RepoName.git"
-    git -C $RepoPath push -u origin main
-    git -C $RepoPath status --short --branch
-
-**Expected:** the push creates main in the empty repository. Status shows ## main and no changed files.
+**Expected:** the remote receives the existing initial commit on main and status
+shows `## main` with no changed files. The `origin` URL supplies owner/repository
+to `sweep fix`; `--base $BaseBranch` configures the PR base branch.
 
 ## 2. Create a one-day token limited to this repository
 
 In GitHub, open **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. See [GitHub's fine-grained token guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for current UI details.
 
 - Set expiration to **1 day**.
-- Under **Repository access**, choose **Only select repositories** and select only **flagsmith-sweep-real-smoke**.
+- Under **Repository access**, choose **Only select repositories** and select only **sweep-demo-app**.
 - Under **Repository permissions**, set **Contents: Read and write** and **Pull requests: Read and write**. Leave other permissions at their defaults; GitHub requires Metadata read-only.
 - Generate the token and keep it private. Do not paste it into chat, a file, or a command literal.
 
@@ -58,6 +51,7 @@ In the same PowerShell window, enter it without echoing it, then set it only for
 
 In the same PowerShell window, start the local API, seed the Sweep Demo project, and obtain its local user token:
 
+    Set-Location $SweepRoot
     docker compose up -d --wait
     python seed/seed.py --project "Sweep Demo"
     $login = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/auth/login/" -ContentType "application/json" -Body (@{ email = "admin@example.com"; password = "supersecret123" } | ConvertTo-Json)
@@ -72,11 +66,13 @@ Run the setup commands from the Sweep checkout root with the virtual environment
 
 In the PowerShell window with $env:GITHUB_TOKEN set, run from the Sweep checkout. The sample repository must have a clean main branch:
 
-    sweep fix --repo $RepoPath --project-id $ProjectId --api-url "http://localhost:8000/api/v1/" --token $FlagsmithToken --min-age-days 0 --apply --branch "flagsmith-sweep/manual-smoke"
+    Set-Location $SweepRoot
+    . .\.venv\Scripts\Activate.ps1
+    sweep fix --repo $DemoRepoPath --project-id $ProjectId --api-url "http://localhost:8000/api/v1/" --token $FlagsmithToken --base $BaseBranch --min-age-days 0 --apply --branch "flagsmith-sweep/manual-smoke"
 
-**Expected:** output includes Planned 3 rewrite(s) in 1 file(s), a Needs human review item for the unsupported compound condition, and Pull request created: https://github.com/<owner>/flagsmith-sweep-real-smoke/pull/<number>. The PR body should list verdicts and evidence, checkout.js under Files changed, and the needs-human note. Copy the printed URL:
+**Expected:** output includes Planned 4 rewrite(s) in 1 file(s), a Needs human review item for the unsupported compound condition, and a Pull request URL under `https://github.com/<your-username>/sweep-demo-app/pull/<number>`. The PR body should list verdicts and evidence, checkout.js under Files changed, and the needs-human note. Copy the printed URL:
 
-    $PrUrl = "https://github.com/YOUR_GITHUB_LOGIN/flagsmith-sweep-real-smoke/pull/PR_NUMBER"
+    $PrUrl = "https://github.com/$Owner/$RepoName/pull/PR_NUMBER"
 
 ## 5. Review and merge the PR in the browser
 
