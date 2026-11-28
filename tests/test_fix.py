@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -45,12 +46,14 @@ def test_fix_apply_pushes_branch_and_opens_detailed_pr(monkeypatch, tmp_path: Pa
     )
     _git(repo, "add", "checkout.js")
     _git(repo, "commit", "-m", "Add sample flag usage")
+    # Copy Git objects and update refs directly; no shell-backed transport is needed.
+    shutil.copytree(repo / ".git" / "objects", bare / "objects", dirs_exist_ok=True,
+                    copy_function=shutil.copyfile)
 
     github_remote = "https://github.com/fake-owner/flagsmith-fix-smoke.git"
     _git(repo, "remote", "add", "origin", github_remote)
-    file_url = "file:///" + bare.as_posix().lstrip("/")
-    _git(repo, "config", f"url.{file_url}.insteadOf", github_remote)
-    _git(repo, "push", "origin", "main")
+    initial_sha = _git(repo, "rev-parse", "HEAD")
+    _git(bare, "update-ref", "refs/heads/main", initial_sha)
 
     on_flag = Flag(id=1, name="show_new_checkout", verdict=Verdict.ON_EVERYWHERE,
                    evidence=["enabled in every environment"])
@@ -83,14 +86,29 @@ def test_fix_apply_pushes_branch_and_opens_detailed_pr(monkeypatch, tmp_path: Pa
 
     original_run = fix.subprocess.run
     push_envs: list[dict[str, str]] = []
+    push_commands: list[list[str]] = []
 
     def capture_run(command, **kwargs):
+        if command[:2] == ["git", "fetch"]:
+            # Model the remote's main ref without invoking Git's shell-backed transport.
+            base_sha = _git(bare, "rev-parse", "refs/heads/main")
+            (repo / ".git" / "FETCH_HEAD").write_text(
+                f"{base_sha}\t\tbranch '{command[-1]}' of {github_remote}\n", encoding="utf-8"
+            )
+            return subprocess.CompletedProcess(command, 0, "", "")
         if command[:2] == ["git", "push"]:
+            push_commands.append(command)
             push_envs.append(kwargs["env"] or os.environ.copy())
+            branch_name = command[-1]
+            commit_sha = _git(repo, "rev-parse", "HEAD")
+            shutil.copytree(repo / ".git" / "objects", bare / "objects", dirs_exist_ok=True,
+                            copy_function=shutil.copyfile)
+            _git(bare, "update-ref", f"refs/heads/{branch_name}", commit_sha)
+            return subprocess.CompletedProcess(command, 0, "", "")
         return original_run(command, **kwargs)
 
     monkeypatch.setattr(fix.subprocess, "run", capture_run)
-    # Keep the actual origin parse on GitHub while Git's URL rewrite pushes to the local bare repo.
+    # Keep the actual origin parse on GitHub while simulating transport with Git plumbing.
     original_fix_git = fix._git
 
     def smoke_git(root_arg, *args, **kwargs):
@@ -130,5 +148,6 @@ def test_fix_apply_pushes_branch_and_opens_detailed_pr(monkeypatch, tmp_path: Pa
 
     expected_auth = base64.b64encode(b"x-access-token:smoke-secret").decode("ascii")
     assert len(push_envs) == 1
+    assert push_commands == [["git", "push", "--set-upstream", "origin", "flagsmith-sweep/fix-smoke"]]
     assert any(expected_auth in value for key, value in push_envs[0].items() if key.startswith("GIT_CONFIG_VALUE_"))
     assert all("smoke-secret" not in arg for arg in ["git", "push", "--set-upstream", "origin"])

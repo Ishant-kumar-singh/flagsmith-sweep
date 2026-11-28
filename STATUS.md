@@ -131,4 +131,11 @@ Core package + rewriter; 10 passing tests.
 - Built from a fresh local clone with `docker build --pull --no-cache`; then ran the Docker Action with GitHub-style `INPUT_*` variables, a mounted sample repository, a different container UID, and a local fake Flagsmith API. Dry-run planned three rewrites in one file and listed the two unsupported usages for human review. No real token or remote was used.
 - **Could not verify:** Connectivity to a real Flagsmith server from a hosted Actions runner or Action publishing on GitHub. The fake API verified adapter wiring and output only.
 
+## Final stretch — Step 4 CI and line endings ✅
+
+- Pinned CI tests to Python 3.12.16 and added a separate Docker build job. The Docker job builds without cache and checks the mounted workspace as UID 12345, exercising the image's `safe.directory` setup.
+- Added `.gitattributes` to force LF for text files. The Git-backed fix test no longer invokes Git's shell-backed fetch/push transport: it models the remote refs and push request with local Git plumbing while still checking branch, commit, auth environment, and PR content.
+- Ran `.venv\Scripts\python -m pytest tests/ -q`: **28 passed**. Staging with `git add --renormalize .` produced no broad line-ending churn; only the intended CI/test files and `.gitattributes` are changed.
+- **Could not verify:** The hosted CI jobs have not run on GitHub; the separate image build and ownership check are configured but await CI execution.
+
 ---

@@ -14,8 +14,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
           cache: pip
           cache-dependency-path: sweep/pyproject.toml
       - run: python -m pip install -e "./sweep[dev]"
       - run: python -m pytest tests/ -q
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Action image without cache
+        run: docker build --pull --no-cache --tag flagsmith-sweep:ci .
+      - name: Check mounted workspace with different container user
+        run: |
+          docker run --rm --user 12345:12345 \
+            --mount "type=bind,source=$PWD,target=/github/workspace" \
+            --entrypoint sh flagsmith-sweep:ci -c \
+            'test "$(git -C /github/workspace status --short --branch)" != ""'
