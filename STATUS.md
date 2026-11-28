@@ -123,4 +123,12 @@ Core package + rewriter; 10 passing tests.
 - The first attempt found the original local Flagsmith stack already running and occupying the fixed container name. Stopped those containers without deleting their data, completed the fresh-clone run, then restored the original stack from its existing volume.
 - **Could not verify:** A truly cold Docker image download (the required images were already available locally), or real GitHub repository creation, push, or PR; the demo simulates GitHub and no real repository was touched.
 
+## Final stretch — Step 3 Docker Action cold build ✅
+
+- Pinned the Action image to the Python 3.12.16 slim Bookworm manifest digest and pinned the Debian Git package version; added Git because `sweep fix --apply` shells out to Git.
+- Added a minimal `.dockerignore` so the image build context includes only the Dockerfile, Action adapter, and Sweep package.
+- Configured `/github/workspace` as a system Git safe directory inside the image. A container running as UID 12345 against a root-owned mounted repository reported the expected safe directory and accepted `git status`.
+- Built from a fresh local clone with `docker build --pull --no-cache`; then ran the Docker Action with GitHub-style `INPUT_*` variables, a mounted sample repository, a different container UID, and a local fake Flagsmith API. Dry-run planned three rewrites in one file and listed the two unsupported usages for human review. No real token or remote was used.
+- **Could not verify:** Connectivity to a real Flagsmith server from a hosted Actions runner or Action publishing on GitHub. The fake API verified adapter wiring and output only.
+
 ---
