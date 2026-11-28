@@ -103,8 +103,10 @@ Core package + rewriter; 10 passing tests.
 - Updated the README quickstart to create and activate a project-local virtual environment, install `./sweep[dev]`, and make `python scripts/demo.py` the primary demo command. `make demo` is documented as an optional shortcut.
 - Added a POSIX shell variant and Windows PowerShell instructions for setting `GITHUB_TOKEN` only for one session using secure input, then removing it.
 - Fresh-clone rehearsal exposed that this Windows host has `python` but no `py` launcher. The PowerShell venv command now uses `python`.
+- The rehearsal also exposed a collision when the original Flagsmith stack was already running. The demo now checks the configured API host first and reuses it when reachable; otherwise it starts Compose.
 - Cloned the committed project into a separate temporary folder, installed dependencies into its isolated venv, and ran the README demo. It started the local Flagsmith stack, seeded and scanned ten flags, produced the cleanup PR payload against the simulated local remote, completed the typed `MERGE` path, and retired the three rewritten flags. Runtime: 74.6 seconds after dependencies were installed.
+- Repeated from another fresh clone with the original Flagsmith API already healthy. The demo reused that API, completed the same story in 37.1 seconds, and avoided the container-name/port collision. Reseeded the original instance afterward; all ten demo flag fixtures are present.
 - The first attempt found the original local Flagsmith stack already running and occupying the fixed container name. Stopped those containers without deleting their data, completed the fresh-clone run, then restored the original stack from its existing volume.
-- **Could not verify:** Real GitHub repository creation, push, or PR; the demo simulates GitHub and no real repository was touched.
+- **Could not verify:** A truly cold Docker image download (the required images were already available locally), or real GitHub repository creation, push, or PR; the demo simulates GitHub and no real repository was touched.
 
 ---
