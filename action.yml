@@ -1,0 +1,32 @@
+name: Flagsmith Sweep
+description: Scan Flagsmith flags and open reviewed cleanup pull requests.
+author: Flagsmith Sweep contributors
+inputs:
+  command:
+    description: CLI command to run (scan or fix).
+    required: false
+    default: scan
+  api_url:
+    description: Flagsmith Management API base URL.
+    required: false
+    default: https://edge.api.flagsmith.com/api/v1/
+  master_key:
+    description: Flagsmith Management API master key.
+    required: true
+  project_id:
+    description: Flagsmith project ID (defaults to the first project).
+    required: false
+  min_age_days:
+    description: Minimum flag age before it can be changed.
+    required: false
+    default: "30"
+  github_token:
+    description: Token with contents:write and pull-requests:write for fix --apply.
+    required: false
+  apply:
+    description: For command=fix, publish a cleanup branch and pull request.
+    required: false
+    default: "false"
+runs:
+  using: docker
+  image: Dockerfile

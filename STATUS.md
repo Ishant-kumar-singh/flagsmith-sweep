@@ -77,4 +77,12 @@ Core package + rewriter; 10 passing tests.
 - Full suite: `pytest tests/ -q` → 28 passed.
 - **Could not verify:** The GitHub API/push/merge path is simulated, `make` is not installed on this Windows host (the Python demo script was run directly), and no actual video was recorded.
 
+## Phase 6 — packaging ✅ (local validation)
+
+- Added a root Docker GitHub Action wrapper for `scan` and `fix`; `fix` remains dry-run unless `apply: "true"` is explicitly set.
+- Added a manual example workflow with repository permissions, an MIT license, contribution guide, and root README quickstart.
+- Added CI for Python 3.12 that installs the package and runs the test suite.
+- Validation: `docker build -t flagsmith-sweep:local -f Dockerfile .` succeeded; the built container ran `sweep scan` against the live local Flagsmith instance in read-only mode. Full suite: 28 passed.
+- **Could not verify:** Running the action on a hosted GitHub Actions runner or publishing a tagged action release; no GitHub credentials/repository were available.
+
 ---
